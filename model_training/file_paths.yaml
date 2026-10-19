@@ -1,0 +1,59 @@
+# metadata
+# --------
+FILTERED_SAMPLES                        : 'data/metadata/fully_wrangled_metadata.csv'
+
+# feature selection
+# -----------------
+FEATURE_SELECTION_INPUT                 : "data/features/{feature_set}.csv"
+TRAIN                                   : "data/selected_features/train/{feature_set}~{target}.csv"
+TEST                                    : "data/selected_features/test/{feature_set}~{target}.csv"
+
+# cross-validation grid search
+# ---------------------------
+GRID_SEARCH_PICKLE                      : "models/{feature_set}~{target}~{model}.pkl"
+GRID_SEARCH_PREDICTIONS                 : "grid_search/{feature_set}~{target}~{model}.csv"
+GRID_SEARCH_HYPERPARAMS                 : "grid_search/{feature_set}~{target}~{model}.yaml"
+
+# logo and logi cross-validation
+# -----------------------------
+LOGO_OUTPUT                             : "metrics/logo/logo_metrics.csv"
+LOGI_OUTPUT                             : "metrics/logi/logi_metrics.csv"
+LOGO_IMPORTANCE_OUTPUT                  : "feature_importances/logo/logo_importances.csv"
+LOGI_IMPORTANCE_OUTPUT                  : "feature_importances/logi/logi_importances.csv"
+LOGO_PREDICTIONS                        : "metrics/logo/predictions/{feature_set}~{target}~{model}~{group_factor}~logo_predictions.csv"
+LOGI_PREDICTIONS                        : "metrics/logi/predictions/{feature_set}~{target}~{model}~{group_factor}~logi_predictions.csv"
+
+# temporary files
+LOGO_METRICS                            : "metrics/logo/{feature_set}~{target}~{model}~{group_factor}~logo_metrics.csv"
+LOGI_METRICS                            : "metrics/logi/{feature_set}~{target}~{model}~{group_factor}~logi_metrics.csv"
+LOGO_IMPORTANCES                        : "feature_importances/logo/{feature_set}~{target}~{model}~{group_factor}~logo_importances.csv"
+LOGI_IMPORTANCES                        : "feature_importances/logi/{feature_set}~{target}~{model}~{group_factor}~logi_importances.csv"
+
+# ensemble methods
+# ----------------
+ENSEMBLE_AVERAGE                        : "ensemble/average/{target}.csv"
+ENSEMBLE_FEATURES                       : "ensemble/features/{target}~{model}.csv"
+
+ENSEMBLE_GRID_SEARCH_PICKLE             : "models/ensemble/{target}~{model}.pkl"
+ENSEMBLE_GRID_SEARCH_HYPERPARAMS        : "grid_search/ensemble/{target}~{model}.yaml"
+ENSEMBLE_GRID_SEARCH_PREDICTIONS        : "grid_search/ensemble/{target}~{model}.csv"
+
+# visualisation
+# -------------
+VISUALISATION_IMAGE                     : "visualisations/{style}/full/{feature_set}~{target}~{model}.png"
+VISUALISATION_LOGO_IMAGE                : "visualisations/logo/{feature_set}~{target}~{model}~{group_factor}.png"
+VISUALISATION_LOGI_IMAGE                : "visualisations/logi/{feature_set}~{target}~{model}~{group_factor}/"
+
+VISUALISATION_ENSEMBLE_AVERAGE_IMAGE    : "visualisations/ensemble/average/{target}.png"
+VISUALISATION_ENSEMBLE_FEATURES_IMAGE   : "visualisations/ensemble/features/{target}~{model}.png"
+
+# feature importances
+# -------------------
+FEATURE_IMPORTANCE_CSV                  : "feature_importances/full/{feature_set}~{target}~{model}_importances.csv"
+FEATURE_IMPORTANCE_IMAGE                : "feature_importances/full/{feature_set}~{target}~{model}_importances.png"
+
+FEATURE_IMPORTANCE_ENSEMBLE_CSV         : "feature_importances/ensemble/{target}~{model}_importances.csv"
+FEATURE_IMPORTANCE_ENSEMBLE_IMAGE       : "feature_importances/ensemble/{target}~{model}_importances.png"
+# final output
+# ------------
+FINAL_OUTPUT                            : "temp/{feature_set}~{target}~{model}.done"

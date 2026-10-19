@@ -1,0 +1,529 @@
+########
+# init #
+########
+
+import os
+import sys
+import glob
+import yaml
+import polars as pl
+from pathlib import Path
+
+#########
+# paths #
+#########
+
+# config
+# ------
+configfile: "../paths.shared.yaml"
+configfile: "config.yaml"
+configfile: "paths.yaml"
+configfile: "hyperparameters.yaml"
+
+LOCAL_ROOT = Path(workflow.basedir).resolve()
+ENV_ROOT = LOCAL_ROOT.parent
+sys.path.insert(0, str(LOCAL_ROOT))
+sys.path.insert(0, str(ENV_ROOT))
+
+from helpers import (
+    create_housekeeping_dirs,
+    resolve_env_path,
+    resolve_local_path,
+    with_feature_root,
+)
+from workflow_helpers import get_mem_mb, get_runtime, get_threads, partial_zip_expand
+
+PATHS_SHARED          = config["shared"]["paths"]
+MT_CFG                = config["model_training"]
+MT_PATHS              = MT_CFG["paths"]
+PATHS_BASES           = MT_PATHS["bases"]
+PATHS_SHARED_MT       = PATHS_SHARED["model_training"]
+PATHS_SHARED_FEATURES = PATHS_SHARED_MT["features"]
+PATHS_SHARED_METADATA = PATHS_SHARED_MT["metadata"]
+
+CFG_WORKFLOW         = MT_CFG["workflow"]
+CFG_VIS              = MT_CFG["visualization"]
+CFG_RESOURCES        = MT_CFG["resources"]
+CFG_RULE_RESOURCES   = MT_CFG["rule_resources"]
+CFG_AGG              = MT_CFG["aggregation"]
+
+FEATURES_ROOT = resolve_env_path(PATHS_SHARED_FEATURES["sample_dir"], ENV_ROOT)
+
+PATHS_SEL         = MT_PATHS["selected_features"]
+PATHS_GRID        = MT_PATHS["grid_search"]
+PATHS_LOGO        = MT_PATHS["logo"]
+PATHS_ENSEMBLE    = MT_PATHS["ensemble"]
+PATHS_VIZ         = MT_PATHS["visualisation"]
+PATHS_IMPORTANCE  = MT_PATHS["feature_importance"]
+PATHS_FINAL       = MT_PATHS["final"]
+
+FILTERED_SAMPLES = resolve_env_path(PATHS_SHARED_METADATA["fully_wrangled"], ENV_ROOT)
+
+
+# get config
+# ----------
+with open(resolve_local_path("hyperparameters.yaml", LOCAL_ROOT), "r", encoding="utf-8") as handle:
+    HYPERPARAMS = yaml.safe_load(handle)
+
+MODEL_NAMES = list(HYPERPARAMS.keys())[0:1]
+
+
+# resources
+BASE_MEM_MB     = CFG_RESOURCES["base_mem_mb"]
+BASE_RUNTIME    = CFG_RESOURCES["base_runtime"]
+TOTAL_ATTEMPTS  = CFG_RESOURCES["total_attempts"]
+
+################
+# housekeeping #
+################
+
+HOUSEKEEPING_DIRS = create_housekeeping_dirs(
+    path_nodes=MT_PATHS,
+    dir_nodes=list(PATHS_BASES.values()),
+    resolver=lambda raw_path: resolve_local_path(raw_path, LOCAL_ROOT),
+    local_root=LOCAL_ROOT,
+    env_root=ENV_ROOT,
+    extra_dirs=[FEATURES_ROOT, FILTERED_SAMPLES.parent],
+    substitutions={"feature_root": FEATURES_ROOT},
+)
+
+
+# get feature sets
+# ----------------
+import re
+feature_files = glob.glob(FEATURES_ROOT.as_posix() + "/*/*.csv")
+
+FEATURE_FILE_TUPLES = [
+    (
+        os.path.basename(os.path.dirname(f)), 
+        os.path.splitext(os.path.basename(f))[0]
+    )
+    for f in feature_files
+]
+# Pre-unpack for expand calls
+FEATURE_FILE_TYPES    = [t[0] for t in FEATURE_FILE_TUPLES][::18]
+FEATURE_FILE_SUBTYPES = [t[1] for t in FEATURE_FILE_TUPLES][::18]
+
+print(f"Features: {FEATURE_FILE_TYPES}")
+
+# targets
+# -------
+TARGETS          = CFG_WORKFLOW["targets"]
+
+# groups
+# ------
+GROUP_FACTORS    = CFG_WORKFLOW["group_factors"]
+
+# misc parameters
+# ---------------
+MPL_STYLE        = CFG_VIS["default_style"]
+
+#########
+# rules #
+#########
+
+zip_wildcards_dict = {
+    'feature_type': FEATURE_FILE_TYPES,
+    'sub_type'   : FEATURE_FILE_SUBTYPES,
+}
+
+wildcards_dict = {
+    'target'     : TARGETS,
+    'model'      : MODEL_NAMES,
+    'group_factor': GROUP_FACTORS,
+    'style': CFG_VIS["final_comparison_styles"]
+}
+
+# all
+# ---
+rule all:
+    input:
+        # basic
+        # -----
+        partial_zip_expand(
+            PATHS_GRID["pickle"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        expand(partial_zip_expand(
+            PATHS_VIZ["image"],
+            zip_wildcards_dict,
+            wildcards_dict),
+            style=CFG_VIS["final_comparison_styles"]),
+        # partial_zip_expand(
+        #     PATHS_IMPORTANCE["csv"],
+        #     zip_wildcards_dict,
+        #     wildcards_dict),
+        # LOGO
+        # ----
+        expand(
+            PATHS_LOGO["aggregate_output"],
+            aggregate_kind=CFG_AGG["logo_aggregate_kinds"]),
+        partial_zip_expand(
+            PATHS_LOGO["predictions"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        partial_zip_expand(
+            PATHS_VIZ["logo_image"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        partial_zip_expand(
+            PATHS_VIZ["logi_image_dir"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        # final validation and aggregation
+        # --------------------------------
+        # PATHS_FINAL["aggregated_metrics_csv"],
+        # PATHS_FINAL["aggregated_logo_metrics_csv"],
+        # PATHS_FINAL["aggregated_top_models_csv"],
+        # PATHS_FINAL["comparison_best_strategy_csv"],
+        # PATHS_FINAL["comparison_top_models_csv"],
+        # expand(
+        #     PATHS_FINAL["comparison_selection_image"],
+        #     style=CFG_VIS["final_comparison_styles"]),
+        # expand(
+        #     PATHS_FINAL["comparison_hexbin_image"],
+        #     style=CFG_VIS["final_comparison_styles"]),
+        # expand(
+        #     PATHS_FINAL["comparison_distribution_image"],
+        #     style=CFG_VIS["final_comparison_styles"]),
+        # ensemble
+        # --------
+
+# model training
+# -------------
+# feature selection
+# to select the features to be used for training
+rule feature_selection:
+    input:
+        data     = with_feature_root(PATHS_SEL["input"], FEATURES_ROOT)
+    params:
+        metadata = FILTERED_SAMPLES,
+    output:
+        train    = PATHS_SEL["train"],
+        test     = PATHS_SEL["test"]
+    threads: get_threads(CFG_RULE_RESOURCES["feature_selection"]["base_threads"], TOTAL_ATTEMPTS)
+    # threads: get_threads(50) # forcing through, workflow stuck on a big feature set
+    retries: CFG_RULE_RESOURCES["feature_selection"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["feature_selection"]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(CFG_RULE_RESOURCES["feature_selection"]["runtime"], TOTAL_ATTEMPTS)
+    script:
+        'scripts/training/feature_selection.py'
+
+# cross-validation grid search
+# to find the best hyperparameters for each model
+rule cv_grid_search:
+    input:
+        data        = PATHS_SEL["train"],
+        test_data   = PATHS_SEL["test"]
+    output:
+        pickle      = PATHS_GRID["pickle"],
+        hyperparams = PATHS_GRID["hyperparams"],
+        predictions = PATHS_GRID["predictions"],
+        validation_results = PATHS_FINAL["test_results"],
+        validation_metrics = PATHS_FINAL["test_metrics"]
+    params:
+        model       = '{model}',
+        target      = '{target}',
+    threads: CFG_RULE_RESOURCES["cv_grid_search"]["threads"]
+    retries: CFG_RULE_RESOURCES["cv_grid_search"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/training/cv_grid_search.py'
+
+# group k-folds cross-validation
+# to evaluate the best model on the full dataset, accounting for group factors
+rule logo:
+    input:
+        best_params      = PATHS_GRID["hyperparams"],
+        data             = PATHS_SEL["train"],
+        test_data        = PATHS_SEL["test"],
+    output:
+        predictions      = PATHS_LOGO["predictions"],
+        metrics          = PATHS_LOGO["metrics"],
+        importances      = PATHS_LOGO["importances"],
+        logi_predictions = PATHS_LOGO["logi_predictions"],
+        logi_metrics     = PATHS_LOGO["logi_metrics"],
+        logi_importances = PATHS_LOGO["logi_importances"],
+        logi_holdout_predictions = PATHS_LOGO["logi_holdout_predictions"],
+        logi_holdout_metrics = PATHS_LOGO["logi_holdout_metrics"]
+    params:
+        metadata         = FILTERED_SAMPLES,
+        group_factor     = '{group_factor}',
+        mpl_style        = MPL_STYLE
+    threads: CFG_RULE_RESOURCES["logo"]["threads"]
+    retries: CFG_RULE_RESOURCES["logo"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/training/logo.py'
+
+# aggregate the results of the leave one group out cross-validation
+# needed because the results are split into multiple files
+# to make use of parallelization
+rule logo_aggregate:
+    wildcard_constraints:
+        aggregate_kind = "logo_metrics|logi_metrics|logo_importances|logi_importances"
+    input:
+        files = lambda wc: partial_zip_expand(
+            {
+                "logo_metrics": PATHS_LOGO["metrics"],
+                "logi_metrics": PATHS_LOGO["logi_metrics"],
+                "logo_importances": PATHS_LOGO["importances"],
+                "logi_importances": PATHS_LOGO["logi_importances"],
+            }[wc.aggregate_kind],
+            zip_wildcards_dict,
+            wildcards_dict)
+    output:
+        aggregated = PATHS_LOGO["aggregate_output"]
+    retries: CFG_RULE_RESOURCES["logo_aggregate"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    run:
+        output_type = wildcards.aggregate_kind
+        files       = list(input.files)
+        output_file = str(output.aggregated)
+
+        if 'metrics' in output_type:
+            sort_col = 'r2'
+        else:
+            sort_col = 'importance'
+
+        (pl
+        .scan_csv(files, infer_schema_length=None)
+        .sort(sort_col, descending=True)
+        .sink_csv(output_file))
+
+
+# ensemble methods
+# ----------------
+# combining the average of the predictions of best models for given target
+rule ensemble_average:
+    input:
+        predictions = lambda wildcards: partial_zip_expand(
+            PATHS_GRID["predictions"],
+            zip_wildcards_dict,
+            {'target': [wildcards.target]*len(FEATURE_FILE_TYPES), 'model': MODEL_NAMES})
+    output:
+        ensemble_predictions = PATHS_ENSEMBLE["average"]
+    threads: 1
+    retries: CFG_RULE_RESOURCES["ensemble_average"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/training/ensemble_average.py'
+
+rule ensemble_features:
+    input:
+        importances = lambda wildcards: partial_zip_expand(
+            PATHS_IMPORTANCE["csv"],
+            zip_wildcards_dict,
+            {'target': [wildcards.target]*len(FEATURE_FILE_TYPES), 'model': [wildcards.model]*len(FEATURE_FILE_TYPES)}),
+        feature_sets = lambda wildcards: partial_zip_expand(
+            PATHS_SEL["train"],
+            zip_wildcards_dict,
+            {'target': [wildcards.target]*len(FEATURE_FILE_TYPES)})
+    output:
+        ensemble_features = PATHS_ENSEMBLE["features"]
+    retries: CFG_RULE_RESOURCES["ensemble_features"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    script:
+        'scripts/training/ensemble_features.py'
+
+rule ensemble_cv_grid_search:
+    input:
+        data        = PATHS_ENSEMBLE["features"]
+    output:
+        pickle      = PATHS_ENSEMBLE["grid_search_pickle"],
+        hyperparams = PATHS_ENSEMBLE["grid_search_hyperparams"],
+        predictions = PATHS_ENSEMBLE["grid_search_predictions"]
+    threads: CFG_RULE_RESOURCES["ensemble_cv_grid_search"]["threads"]
+    retries: CFG_RULE_RESOURCES["ensemble_cv_grid_search"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/training/cv_grid_search.py'
+
+# analysis
+# --------
+# visualise the results of the cross-validation grid search
+rule visualisation:
+    input:
+        data        = PATHS_GRID["predictions"],
+        validation  = PATHS_FINAL["test_results"],
+        metadata    = FILTERED_SAMPLES,
+        mpl_style   = MPL_STYLE
+    output:
+        image       = PATHS_VIZ["image"]
+    params:
+        c_factor    = CFG_VIS["default_color_factor"],
+        mpl_style  = lambda wildcards: CFG_VIS["style_map"][wildcards.style]
+    wildcard_constraints:
+        style = "|".join(CFG_VIS["final_comparison_styles"])
+    threads: 1
+    retries: CFG_RULE_RESOURCES["visualisation"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/visualisation.py'
+
+rule visualisation_logo:
+    input:
+        data        = PATHS_LOGO["predictions"],
+        metadata    = FILTERED_SAMPLES
+    output:
+        image       = PATHS_VIZ["logo_image"]
+    params:
+        c_factor    = '{group_factor}',
+        style   = MPL_STYLE
+    threads: 1
+    retries: CFG_RULE_RESOURCES["visualisation_logo"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logo"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/visualisation_logo.py'
+
+rule visualisation_logi:
+    input:
+        cv_data      = PATHS_LOGO["logi_predictions"],
+        holdout_data = PATHS_LOGO["logi_holdout_predictions"],
+        metadata     = FILTERED_SAMPLES
+    output:
+        image        = directory(PATHS_VIZ["logi_image_dir"])
+    params:
+        c_factor     = '{group_factor}',
+        mpl_style    = MPL_STYLE
+    threads: 1
+    retries: CFG_RULE_RESOURCES["visualisation_logi"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logi"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/visualisation_logi.py'
+
+# visualise the feature importances of the best model
+rule importances:
+    input:
+        data         = PATHS_SEL["train"],
+        model        = PATHS_GRID["pickle"],
+    output:
+        image        = PATHS_IMPORTANCE["image"],
+        csv          = PATHS_IMPORTANCE["csv"]
+    params:
+        mpl_style    = MPL_STYLE
+    threads: 1
+    retries: CFG_RULE_RESOURCES["importances"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["importances"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/feature_importance.py'
+
+
+# final validation and aggregation
+# --------------------------------
+rule final_model_validation:
+    input:
+        model           = PATHS_GRID["pickle"],
+        test_data       = PATHS_SEL["test"],
+        unannotated_data = with_feature_root(PATHS_FINAL["unannotated_data"], FEATURES_ROOT)
+    output:
+        metrics      = PATHS_FINAL["validation_metrics"],
+        results      = PATHS_FINAL["validation_results"],
+        annotations  = PATHS_FINAL["validation_annotations"],
+        features     = PATHS_FINAL["validation_features"]
+    params:
+        metadata     = FILTERED_SAMPLES,
+        feature_type = '{feature_type}',
+        sub_type     = '{sub_type}',
+        target       = '{target}',
+        model        = '{model}'
+    threads: 1
+    retries: CFG_RULE_RESOURCES["final_model_validation"]["retries"]
+    resources:
+        mem_mb       = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime      = get_runtime(CFG_RULE_RESOURCES["final_model_validation"]["runtime"], TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/final_model_validation.py'
+
+rule final_results_aggregation:
+    input:
+        validation_metrics = partial_zip_expand(
+            PATHS_FINAL["validation_metrics"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        logo_metrics       = PATHS_LOGO["aggregate_logo_metrics"]
+    output:
+        metrics_csv      = PATHS_FINAL["aggregated_metrics_csv"],
+        logo_metrics_csv = PATHS_FINAL["aggregated_logo_metrics_csv"],
+        top_models_csv   = PATHS_FINAL["aggregated_top_models_csv"]
+    threads: 1
+    retries: CFG_RULE_RESOURCES["final_results_aggregation"]["retries"]
+    resources:
+        mem_mb       = get_mem_mb(BASE_MEM_MB // CFG_RULE_RESOURCES["final_results_aggregation"]["mem_divisor"], TOTAL_ATTEMPTS),
+        runtime      = get_runtime(CFG_RULE_RESOURCES["final_results_aggregation"]["runtime"], TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/final_results_aggregation.py'
+
+rule final_model_comparison_data:
+    input:
+        validation_metrics = partial_zip_expand(
+            PATHS_FINAL["validation_metrics"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        logo_metrics       = partial_zip_expand(
+            PATHS_LOGO["metrics"],
+            zip_wildcards_dict,
+            wildcards_dict)
+    output:
+        best_strategy_csv = PATHS_FINAL["comparison_best_strategy_csv"],
+        top_models_csv   = PATHS_FINAL["comparison_top_models_csv"]
+    threads: 1
+    retries: CFG_RULE_RESOURCES["final_model_comparison_data"]["retries"]
+    resources:
+        mem_mb       = get_mem_mb(BASE_MEM_MB // CFG_RULE_RESOURCES["final_model_comparison_data"]["mem_divisor"], TOTAL_ATTEMPTS),
+        runtime      = get_runtime(CFG_RULE_RESOURCES["final_model_comparison_data"]["runtime"], TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/final_model_comparison_data.py'
+
+rule final_model_comparisons:
+    input:
+        best_strategy_csv     = PATHS_FINAL["comparison_best_strategy_csv"],
+        top_models_csv        = PATHS_FINAL["comparison_top_models_csv"],
+        validation_results    = partial_zip_expand(
+            PATHS_FINAL["validation_results"],
+            zip_wildcards_dict,
+            wildcards_dict),
+        validation_annotations = partial_zip_expand(
+            PATHS_FINAL["validation_annotations"],
+            zip_wildcards_dict,
+            wildcards_dict)
+    output:
+        comparison_image  = PATHS_FINAL["comparison_selection_image"],
+        hexbin_image      = PATHS_FINAL["comparison_hexbin_image"],
+        distribution_image = PATHS_FINAL["comparison_distribution_image"]
+    params:
+        style_name = '{style}',
+        mpl_style  = lambda wildcards: CFG_VIS["style_map"][wildcards.style]
+    wildcard_constraints:
+        style = "|".join(CFG_VIS["final_comparison_styles"])
+    threads: 1
+    retries: CFG_RULE_RESOURCES["final_model_comparisons"]["retries"]
+    resources:
+        mem_mb       = get_mem_mb(BASE_MEM_MB // CFG_RULE_RESOURCES["final_model_comparisons"]["mem_divisor"], TOTAL_ATTEMPTS),
+        runtime      = get_runtime(CFG_RULE_RESOURCES["final_model_comparisons"]["runtime"], TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/final_model_comparisons.py'
+
+

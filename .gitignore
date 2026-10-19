@@ -1,0 +1,75 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Snakemake
+**/.snakemake/
+
+# Analysis notebooks are not versioned (see README.md TODO)
+*.ipynb
+
+# Secrets and local machine files
+.env
+.env.*
+!.env.example
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~
+*.backup
+
+# Stray run logs
+*.log
+/model_training/log
+/model_training/echo
+
+# Tabular data and binary artefacts
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.gz
+*.pkl
+*.pickle
+*.joblib
+*.npy
+*.npz
+*.parquet
+*.feather
+*.h5
+*.nc
+*.fasta
+*.fa
+*.faa
+*.fna
+*.fastq
+
+# Generated / cached workflow directories
+**/data/
+**/outputs/
+**/results/
+**/cache/
+**/.era5_cache/
+**/tmp/
+**/temp/
+**/log/
+**/logs/
+**/backup/
+**/models/
+**/grid_search/
+**/metrics/
+**/ensemble/
+**/feature_importances/
+**/visualisations/
+**/eggnog/
+**/kegg/
+**/master_profiles/
+**/metadata/
+**/echo/
+
+# Generated batch configs (contain absolute machine paths)
+**/test_subworkflow_config.json

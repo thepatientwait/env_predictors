@@ -1,0 +1,27 @@
+downstream_analysis:
+  paths:
+    bases:
+      data: "data"
+      results: "results"
+      visualisations: "visualisations"
+      temp: "temp"
+
+    upstream:
+      model_training_root: "../model_training"
+      metrics_csv: "../model_training/results/aggregation/metrics.csv"
+      logo_metrics_csv: "../model_training/results/aggregation/logo_metrics.csv"
+      top_models_csv: "../model_training/results/aggregation/model_comparisons/top_models.csv"
+      best_weight_agg_csv: "../model_training/results/aggregation/model_comparisons/best_weight_agg.csv"
+      validation_results_glob: "../model_training/results/validation/*/*_results.csv"
+      metadata_csv: "../model_training/data/metadata/fully_wrangled_metadata.csv"
+      ogt_predictions_csv: "../data_wrangling/outputs/ogt/ogt_preds.csv"
+
+    outputs:
+      validate_marker: "temp/upstream.validated"
+      core_summary_csv: "results/tables/core_summary.csv"
+      target_summary_csv: "results/tables/target_summary.csv"
+      ogt_temp_summary_csv: "results/tables/ogt_vs_temp_summary.csv"
+      ogt_temp_pairs_csv: "results/tables/ogt_vs_temp_pairs.csv"
+      test_logo_scatter_png: "visualisations/core/test_vs_logo_scatter.png"
+      ogt_temp_scatter_png: "visualisations/core/ogt_vs_sample_temp.png"
+      run_manifest_json: "results/manifest/run_manifest.json"

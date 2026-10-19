@@ -1,0 +1,126 @@
+from pathlib import Path
+
+
+def resolve_local_path(raw_path, local_root):
+    path = Path(raw_path)
+    if path.is_absolute():
+        return path
+    return (Path(local_root) / path).resolve()
+
+
+def resolve_env_path(raw_path, env_root):
+    path = Path(raw_path)
+    if path.is_absolute():
+        return path
+    return (Path(env_root) / path).resolve()
+
+
+def with_feature_root(path_pattern, feature_root):
+    return path_pattern.replace("{feature_root}", Path(feature_root).as_posix())
+
+
+def get_mem_mb(base_mem_mb, total_attempts):
+    def _get_mem_mb(wildcards, attempt):
+        if attempt == total_attempts:
+            return base_mem_mb
+        return base_mem_mb * (2 ** (attempt - 1))
+
+    return _get_mem_mb
+
+
+def get_runtime(base_runtime, total_attempts):
+    def _get_runtime(wildcards, attempt):
+        if attempt == total_attempts:
+            return "1h"
+        time = int("".join([char for char in base_runtime if char.isdigit()]))
+        unit = "".join([char for char in base_runtime if not char.isdigit()])
+        return f"{int(time * attempt)}{unit}"
+
+    return _get_runtime
+
+
+def get_threads(base_threads, total_attempts):
+    def _get_threads(wildcards, attempt):
+        if attempt == total_attempts:
+            return base_threads
+        return base_threads * attempt
+
+    return _get_threads
+
+
+def iter_string_values(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from iter_string_values(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from iter_string_values(value)
+
+
+def get_static_dir_for_pattern(path_pattern):
+    is_dir_hint = path_pattern.endswith("/")
+    path = Path(path_pattern)
+    directory = path if is_dir_hint else path.parent
+
+    while directory != directory.parent and any(
+        ("{" in part or "}" in part or "*" in part) for part in directory.parts
+    ):
+        directory = directory.parent
+
+    return directory
+
+
+def _is_within_roots(path_obj, local_root, env_root=None):
+    roots = [Path(local_root).resolve()]
+    if env_root is not None:
+        roots.append(Path(env_root).resolve())
+
+    path_str = str(Path(path_obj).resolve())
+    return any(path_str.startswith(str(root)) for root in roots)
+
+
+def create_housekeeping_dirs(
+    path_nodes,
+    resolver,
+    local_root,
+    env_root=None,
+    dir_nodes=None,
+    extra_dirs=None,
+    substitutions=None,
+):
+    substitutions = substitutions or {}
+    dir_nodes = dir_nodes or []
+    extra_dirs = extra_dirs or []
+
+    dirs = set()
+
+    for raw_dir in dir_nodes:
+        resolved_dir = resolver(raw_dir)
+        if _is_within_roots(resolved_dir, local_root, env_root):
+            dirs.add(resolved_dir)
+
+    for raw_path in iter_string_values(path_nodes):
+        if raw_path.startswith("http://") or raw_path.startswith("https://"):
+            continue
+
+        rendered_path = raw_path
+        for key, value in substitutions.items():
+            rendered_path = rendered_path.replace("{" + key + "}", Path(value).as_posix())
+
+        resolved_path = resolver(rendered_path)
+        candidate_dir = get_static_dir_for_pattern(resolved_path.as_posix())
+
+        if _is_within_roots(candidate_dir, local_root, env_root):
+            dirs.add(candidate_dir)
+
+    for extra_dir in extra_dirs:
+        path_obj = Path(extra_dir)
+        if _is_within_roots(path_obj, local_root, env_root):
+            dirs.add(path_obj)
+
+    for dir_path in sorted(dirs):
+        dir_path.mkdir(parents=True, exist_ok=True)
+
+    return dirs

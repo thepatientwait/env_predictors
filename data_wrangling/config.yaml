@@ -1,0 +1,75 @@
+data_wrangling:
+  constants:
+    taxonomic_levels:
+      - phylum
+      - class
+      - order
+      - family
+      - genus
+    aggregation_methods:
+      - arithmetic_mean
+      - geometric_mean
+      - harmonic_mean
+      - median
+      - presence_absence
+      - max_abundance
+    weighting_strategies:
+      - none
+      - abundance
+      - sqrt_abundance
+    aggregated_feature_types:
+      - nucleotide
+      - genome_spot
+      - eggnog
+      - kegg
+    non_aggregated_feature_types:
+      - rank_relabund
+      - kegg_modules
+      - kegg_pathways
+    feature_columns:
+      eggnog: eggNOG_OGs
+      kegg: KEGG
+
+  filtering:
+    mbp_cutoff: 1000
+    cov_cutoff: 50
+    dominated_sample_cutoff: 0.99
+    uncommon_feature_cutoff: 0.05
+
+  batching:
+    batch_size: 5000
+
+  resources:
+    base_mem_mb: 4000
+    base_runtime: "8h"
+    total_attempts: 3
+    target_threads: 20
+    nucleotide_group_size: 5
+    genome_spot_group_size: 20
+
+  runtime:
+    species_subworkflow:
+      snakefile: "workflows/species_features.smk"
+      profile: "/home/n9985158/git/hpc_scripts/snakemake_configs/aqua"
+      jobs: 100
+      rerun_incomplete: true
+      use_conda: true
+      nolock: true
+      batch_base_mem_mb: 500
+      batch_base_runtime: "1h"
+
+  rule_resources:
+    ecological_samples:
+      mem_mb: 50000
+    ecoregions:
+      mem_mb: 10000
+    collate_annotations:
+      mem_mb_multiplier: 4
+    concat_species_features:
+      mem_mb: 20000
+    kegg_features:
+      mem_mb: 100000
+    sample_wise_features:
+      mem_mb: 50000
+    taxonomic_features:
+      mem_mb: 50000

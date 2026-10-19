@@ -1,0 +1,162 @@
+########
+# init #
+########
+
+import glob
+import os
+import sys
+from pathlib import Path
+
+#########
+# paths #
+#########
+
+configfile: "../paths.shared.yaml"
+configfile: "config.yaml"
+configfile: "paths.yaml"
+
+LOCAL_ROOT = Path(workflow.basedir).resolve()
+ENV_ROOT = LOCAL_ROOT.parent
+sys.path.insert(0, str(LOCAL_ROOT))
+sys.path.insert(0, str(ENV_ROOT))
+
+from helpers import create_housekeeping_dirs, resolve_local_path
+from workflow_helpers import get_mem_mb, get_runtime
+
+PATHS_SHARED = config["shared"]["paths"]
+DS_CFG = config["downstream_analysis"]
+DS_PATHS = DS_CFG["paths"]
+
+CFG_WORKFLOW = DS_CFG["workflow"]
+CFG_VIS = DS_CFG["visualization"]
+CFG_RESOURCES = DS_CFG["resources"]
+CFG_RULE_RESOURCES = DS_CFG["rule_resources"]
+
+PATHS_BASES = DS_PATHS["bases"]
+PATHS_UPSTREAM = DS_PATHS["upstream"]
+PATHS_OUTPUTS = DS_PATHS["outputs"]
+
+local_path = lambda raw_path: resolve_local_path(raw_path, LOCAL_ROOT)
+
+BASE_MEM_MB = CFG_RESOURCES["base_mem_mb"]
+BASE_RUNTIME = CFG_RESOURCES["base_runtime"]
+TOTAL_ATTEMPTS = CFG_RESOURCES["total_attempts"]
+
+UPSTREAM_METRICS = local_path(PATHS_UPSTREAM["metrics_csv"])
+UPSTREAM_LOGO_METRICS = local_path(PATHS_UPSTREAM["logo_metrics_csv"])
+UPSTREAM_TOP_MODELS = local_path(PATHS_UPSTREAM["top_models_csv"])
+UPSTREAM_BEST_WEIGHT = local_path(PATHS_UPSTREAM["best_weight_agg_csv"])
+UPSTREAM_METADATA = local_path(PATHS_UPSTREAM["metadata_csv"])
+UPSTREAM_OGT = local_path(PATHS_UPSTREAM["ogt_predictions_csv"])
+UPSTREAM_VALIDATION_RESULTS = sorted(glob.glob(local_path(PATHS_UPSTREAM["validation_results_glob"]).as_posix()))
+
+VALIDATE_MARKER = local_path(PATHS_OUTPUTS["validate_marker"])
+CORE_SUMMARY_CSV = local_path(PATHS_OUTPUTS["core_summary_csv"])
+TARGET_SUMMARY_CSV = local_path(PATHS_OUTPUTS["target_summary_csv"])
+OGT_TEMP_SUMMARY_CSV = local_path(PATHS_OUTPUTS["ogt_temp_summary_csv"])
+OGT_TEMP_PAIRS_CSV = local_path(PATHS_OUTPUTS["ogt_temp_pairs_csv"])
+TEST_LOGO_SCATTER_PNG = local_path(PATHS_OUTPUTS["test_logo_scatter_png"])
+OGT_TEMP_SCATTER_PNG = local_path(PATHS_OUTPUTS["ogt_temp_scatter_png"])
+RUN_MANIFEST_JSON = local_path(PATHS_OUTPUTS["run_manifest_json"])
+
+HOUSEKEEPING_DIRS = create_housekeeping_dirs(
+    path_nodes=DS_PATHS,
+    dir_nodes=list(PATHS_BASES.values()),
+    resolver=local_path,
+    local_root=LOCAL_ROOT,
+    env_root=ENV_ROOT,
+)
+
+#########
+# rules #
+#########
+
+rule all:
+    input:
+        CORE_SUMMARY_CSV,
+        TARGET_SUMMARY_CSV,
+        OGT_TEMP_SUMMARY_CSV,
+        OGT_TEMP_PAIRS_CSV,
+        TEST_LOGO_SCATTER_PNG,
+        OGT_TEMP_SCATTER_PNG,
+        RUN_MANIFEST_JSON,
+
+
+rule validate_upstream:
+    input:
+        metrics=UPSTREAM_METRICS,
+        logo_metrics=UPSTREAM_LOGO_METRICS,
+        top_models=UPSTREAM_TOP_MODELS,
+        best_weight=UPSTREAM_BEST_WEIGHT,
+        metadata=UPSTREAM_METADATA,
+    output:
+        marker=VALIDATE_MARKER,
+    params:
+        validation_glob=PATHS_UPSTREAM["validation_results_glob"],
+    retries: CFG_RULE_RESOURCES["validate_upstream"]["retries"]
+    resources:
+        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["validate_upstream"]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    script:
+        "scripts/validate_upstream.py"
+
+
+rule core_tables:
+    input:
+        marker=VALIDATE_MARKER,
+        metrics=UPSTREAM_METRICS,
+        logo_metrics=UPSTREAM_LOGO_METRICS,
+        top_models=UPSTREAM_TOP_MODELS,
+        best_weight=UPSTREAM_BEST_WEIGHT,
+        metadata=UPSTREAM_METADATA,
+    output:
+        core_summary=CORE_SUMMARY_CSV,
+        target_summary=TARGET_SUMMARY_CSV,
+        ogt_temp_summary=OGT_TEMP_SUMMARY_CSV,
+        ogt_temp_pairs=OGT_TEMP_PAIRS_CSV,
+    params:
+        ogt_path=UPSTREAM_OGT,
+        require_ogt=CFG_WORKFLOW["require_ogt"],
+    retries: CFG_RULE_RESOURCES["core_tables"]["retries"]
+    resources:
+        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["core_tables"]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    script:
+        "scripts/build_core_tables.py"
+
+
+rule core_figures:
+    input:
+        top_models=UPSTREAM_TOP_MODELS,
+        ogt_temp_pairs=OGT_TEMP_PAIRS_CSV,
+    output:
+        test_logo_scatter=TEST_LOGO_SCATTER_PNG,
+        ogt_temp_scatter=OGT_TEMP_SCATTER_PNG,
+    params:
+        mpl_style=CFG_VIS["default_style"],
+    retries: CFG_RULE_RESOURCES["core_figures"]["retries"]
+    resources:
+        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["core_figures"]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    script:
+        "scripts/plot_core_figures.py"
+
+
+rule run_manifest:
+    input:
+        marker=VALIDATE_MARKER,
+        core_summary=CORE_SUMMARY_CSV,
+        target_summary=TARGET_SUMMARY_CSV,
+        ogt_temp_summary=OGT_TEMP_SUMMARY_CSV,
+        test_logo_scatter=TEST_LOGO_SCATTER_PNG,
+        ogt_temp_scatter=OGT_TEMP_SCATTER_PNG,
+    output:
+        manifest=RUN_MANIFEST_JSON,
+    params:
+        ogt_path=UPSTREAM_OGT,
+    retries: CFG_RULE_RESOURCES["manifest"]["retries"]
+    resources:
+        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["manifest"]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    script:
+        "scripts/write_manifest.py"

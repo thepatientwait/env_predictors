@@ -1,0 +1,76 @@
+model_training:
+  paths:
+    bases:
+      data: "data"
+      models: "models"
+      grid_search: "grid_search"
+      metrics: "metrics"
+      feature_importances: "feature_importances"
+      ensemble: "ensemble"
+      visualisations: "visualisations"
+      results: "results"
+      test_results: "test/results"
+      test_metrics: "test/metrics"
+      temp: "temp"
+
+    metadata:
+      fully_wrangled: "data/metadata/fully_wrangled_metadata.csv"
+
+    selected_features:
+      input: "{feature_root}/{feature_type}/{sub_type}.csv"
+      train: "data/selected_features/train/{feature_type}/{sub_type}~{target}.csv"
+      test: "data/selected_features/test/{feature_type}/{sub_type}~{target}.csv"
+
+    grid_search:
+      pickle: "models/{feature_type}/{sub_type}~{target}~{model}.pkl"
+      predictions: "grid_search/{feature_type}/{sub_type}~{target}~{model}.csv"
+      hyperparams: "grid_search/{feature_type}/{sub_type}~{target}~{model}.yaml"
+
+    logo:
+      predictions: "metrics/logo/predictions/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logo_predictions.csv"
+      logi_predictions: "metrics/logi/predictions/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logi_predictions.csv"
+      logi_holdout_predictions: "metrics/logi/holdout_predictions/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logi_holdout_predictions.csv"
+      metrics: "metrics/logo/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logo_metrics.csv"
+      logi_metrics: "metrics/logi/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logi_metrics.csv"
+      logi_holdout_metrics: "metrics/logi/holdout/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logi_holdout_metrics.csv"
+      importances: "feature_importances/logo/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logo_importances.csv"
+      logi_importances: "feature_importances/logi/{feature_type}/{sub_type}~{target}~{model}~{group_factor}~logi_importances.csv"
+      aggregate_output: "results/aggregation/logo/{aggregate_kind}.csv"
+      aggregate_logo_metrics: "results/aggregation/logo/logo_metrics.csv"
+
+    ensemble:
+      average: "ensemble/average/{target}.csv"
+      features: "ensemble/features/{target}~{model}.csv"
+      grid_search_pickle: "grid_search/ensemble/{target}~{model}.pkl"
+      grid_search_hyperparams: "grid_search/ensemble/{target}~{model}.yaml"
+      grid_search_predictions: "grid_search/ensemble/{target}~{model}.csv"
+
+    visualisation:
+      image: "visualisations/{style}/full/{feature_type}/{sub_type}~{target}~{model}.png"
+      logo_image: "visualisations/logo/{feature_type}/{sub_type}~{target}~{model}~{group_factor}.png"
+      logi_image_dir: "visualisations/logi/{feature_type}/{sub_type}~{target}~{model}~{group_factor}/"
+
+    feature_importance:
+      csv: "feature_importances/full/{feature_type}/{sub_type}~{target}~{model}_importances.csv"
+      image: "feature_importances/full/{feature_type}/{sub_type}~{target}~{model}_importances.png"
+      ensemble_csv: "feature_importances/full/ensemble/{target}~{model}_importances.csv"
+      ensemble_image: "feature_importances/full/ensemble/{target}~{model}_importances.png"
+
+    final:
+      test_results: "test/results/{feature_type}/{sub_type}~{target}~{model}.csv"
+      test_metrics: "test/metrics/{feature_type}/{sub_type}~{target}~{model}.csv"
+      test_output: "temp/{feature_type}/{sub_type}~{target}~{model}.csv"
+      done_marker: "temp/{feature_type}/{sub_type}~{target}~{model}.done"
+      unannotated_data: "{feature_root}/{feature_type}/{sub_type}.csv"
+      validation_metrics: "results/validation/{feature_type}/{sub_type}~{target}~{model}_metrics.csv"
+      validation_results: "results/validation/{feature_type}/{sub_type}~{target}~{model}_results.csv"
+      validation_annotations: "results/validation/{feature_type}/{sub_type}~{target}~{model}_annotations.csv"
+      validation_features: "results/validation/{feature_type}/{sub_type}~{target}~{model}_features.csv"
+      aggregated_metrics_csv: "results/aggregation/metrics.csv"
+      aggregated_logo_metrics_csv: "results/aggregation/logo_metrics.csv"
+      aggregated_top_models_csv: "results/aggregation/top_models.csv"
+      comparison_best_strategy_csv: "results/aggregation/model_comparisons/best_weight_agg.csv"
+      comparison_top_models_csv: "results/aggregation/model_comparisons/top_models.csv"
+      comparison_selection_image: "visualisations/final_model_comparisons/{style}/model_selection.png"
+      comparison_hexbin_image: "visualisations/final_model_comparisons/{style}/hexbin_top_models.png"
+      comparison_distribution_image: "visualisations/final_model_comparisons/{style}/prediction_distributions.png"

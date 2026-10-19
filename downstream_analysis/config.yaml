@@ -1,0 +1,27 @@
+downstream_analysis:
+  workflow:
+    require_ogt: false
+    styles:
+      - generic
+
+  visualization:
+    default_style: "~/mplstyles/generic.mplstyle"
+
+  resources:
+    base_mem_mb: 4000
+    base_runtime: "2h"
+    total_attempts: 3
+
+  rule_resources:
+    validate_upstream:
+      retries: 2
+      mem_multiplier: 1
+    core_tables:
+      retries: 2
+      mem_multiplier: 2
+    core_figures:
+      retries: 2
+      mem_multiplier: 1
+    manifest:
+      retries: 1
+      mem_multiplier: 1

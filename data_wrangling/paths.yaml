@@ -1,0 +1,72 @@
+data_wrangling:
+  paths:
+    bases:
+      sandpiper: "../../sandpiper-1.0.0"
+      globdb: "/work/microbiome/msingle/mess/192_globdb226"
+      data: "data"
+      outputs: "outputs"
+      og_data: "../../globdb_og_annotations"
+      annotation_data: "/work/microbiome/bacterial_dating/31_globdb226_annotation/data"
+
+    sra:
+      metadata: "metadata.csv"
+      attributes: "attributes.csv"
+      study_titles: "study_titles.csv"
+      biome: "biomes.csv"
+      latlon: "latlon.csv"
+      dates: "sample_dates.csv"
+      depth: "sample_depth.csv"
+      temp: "temp.csv"
+      ph: "ph.csv"
+      oxy: "oxy.csv"
+
+    globdb:
+      labels: "data/globdb/globdb_labels.csv"
+      taxonomy: "/work/microbiome/db/globdb/226/globdb_r226_taxonomy.tsv.gz"
+      cds_fna: "globdb_r226_cds_fna/*/{globdb_acc}.fna"
+      genome_fna: "data/globdb_r226_genome_fasta_splits/**/{globdb_acc}.fa.gz"
+      cds_faa: "data/globdb_r226_protein_fasta_splits/**/{globdb_acc}.faa"
+
+    annotations:
+      eggnog_dir: "eggnog_mapper"
+      kofam_dir: "kofam"
+      eggnog_file: "/home/n9985158/phd/globdb_og_annotations/eggnog/glob_db_eggnogs.csv"
+      kegg_file: "/home/n9985158/phd/globdb_og_annotations/kegg/glob_db_keggs.csv"
+      kegg_modules_dir: "kegg/module"
+      kegg_pathways_dir: "kegg/pathway"
+
+    singlem:
+      relabund: "master_profiles/filled_relabund.csv"
+      root: "master_profiles/root.csv"
+
+    climatology:
+      glodap_cruise: "data/climatology/glodap/glodap_master.csv"
+      woa_do: "data/climatology/woa/do"
+      woa_temp: "data/climatology/woa/temp"
+      glodap_ph: "data/climatology/glodap/ph.nc"
+      oa_model: "data/climatology/ocean_soda/oa_model.nc"
+      mld_mask: "data/climatology/woa/mld"
+
+    ecoregions:
+      organism_encodings: "data/ecoregions/organism_encodings.csv"
+      marine_url: "https://datadownload-production.s3.amazonaws.com/WCMC036_MEOW_PPOW_2007_2012_v1.zip"
+      terrestrial_url: "https://storage.googleapis.com/teow2016/Ecoregions2017.zip"
+
+    outputs:
+      ecological_samples: "data/filtered_samples.csv"
+      all_samples: "data/all_samples.csv"
+      filtered_relabund: "data/filtered_relabund.csv"
+      filtered_relabund_spp: "data/filtered_relabund_spp.csv"
+      output_ecoregions: "outputs/annotations/ecoregions.csv"
+      species_features: "outputs/features/species/{feature_type}/{globdb_acc}.csv"
+      full_species_features: "outputs/features/species/{feature_type}.csv"
+      sample_rank_relabund: "outputs/features/sample/rank_relabund/{rank}.csv"
+      sample_kegg_modules: "outputs/features/sample/kegg_modules.csv"
+      sample_kegg_pathways: "outputs/features/sample/kegg_pathways.csv"
+      ogt_predictions: "outputs/ogt/ogt_preds.csv"
+      species_batches: "outputs/features/species/batches/{feature_type}/batch_{batch_id}.csv"
+      test_features_dir: "outputs/test_features"
+      species_batch_config: "outputs/features/species/batches/config_batch_{batch_id}.json"
+
+    ogt:
+      spreadsheet: "data/ogt/ogt_spore.xlsx"

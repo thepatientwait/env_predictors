@@ -1,0 +1,87 @@
+model_training:
+  workflow:
+    targets:
+      - ph
+      # - temp
+      - oxy
+    group_factors:
+      - domain
+      # - realm
+      - organism
+      # - year
+      - ecoregion
+      # - season
+      - bioproject
+
+  visualization:
+    default_style: "/mnt/hpccs01/home/n9985158/mplstyles/duotone_space.mplstyle"
+    default_color_factor: "domain"
+    final_comparison_styles:
+      - duo_tone
+      - generic
+    style_map:
+      duo_tone: "/mnt/hpccs01/home/n9985158/mplstyles/duotone_space.mplstyle"
+      generic: "/mnt/hpccs01/home/n9985158/mplstyles/generic.mplstyle"
+
+  resources:
+    base_mem_mb: 50000
+    base_runtime: "6h"
+    total_attempts: 4
+    mem_per_thread_mb: 2000
+    max_logo_threads: 20
+
+  rule_resources:
+    feature_selection:
+      base_threads: 20
+      retries: 4
+      mem_multiplier: 2
+      runtime: "18h"
+    cv_grid_search:
+      threads: 50
+      retries: 3
+    logo:
+      threads: 25
+      retries: 3
+    logo_aggregate:
+      retries: 3
+    ensemble_average:
+      retries: 3
+    ensemble_features:
+      retries: 3
+    ensemble_cv_grid_search:
+      threads: 10
+      retries: 3
+    visualisation:
+      mem_mb: 1000
+      retries: 3
+    visualisation_logo:
+      mem_mb: 1000
+      retries: 3
+    visualisation_logi:
+      mem_mb: 1000
+      retries: 3
+    importances:
+      mem_mb: 1000
+      retries: 3
+    final_model_validation:
+      retries: 3
+      runtime: "2h"
+    final_results_aggregation:
+      retries: 3
+      runtime: "4h"
+      mem_divisor: 2
+    final_model_comparison_data:
+      retries: 3
+      runtime: "4h"
+      mem_divisor: 2
+    final_model_comparisons:
+      retries: 3
+      runtime: "4h"
+      mem_divisor: 2
+
+  aggregation:
+    logo_aggregate_kinds:
+      - logo_metrics
+      - logi_metrics
+      - logo_importances
+      - logi_importances

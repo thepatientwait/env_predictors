@@ -1,0 +1,13 @@
+name: downstream-analysis
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - numpy
+  - polars
+  - matplotlib
+  - seaborn
+  - scipy
+  - pyyaml
+  - snakemake

@@ -1,0 +1,28 @@
+# model_training
+
+Phase-2 workflow: trains and evaluates ML models that predict environmental
+parameters from the feature sets produced by `data_wrangling`.
+
+## Scope
+
+- `feature_selection` — rank/select features per feature type.
+- `cv_grid_search` — cross-validated hyperparameter search per model.
+- `logo` / `logo_aggregate` — leave-one-group-out evaluation (geographic/ecological groups).
+- `ensemble_average`, `ensemble_features`, `ensemble_cv_grid_search` — ensemble models.
+- `importances` — feature importance extraction.
+- `final_model_validation`, `final_results_aggregation`,
+  `final_model_comparison_data`, `final_model_comparisons` — final held-out
+  validation and model-vs-model comparison outputs.
+- `visualisation`, `visualisation_logo`, `visualisation_logi` — figures.
+
+## Run
+
+```bash
+snakemake -j 20 --use-conda
+```
+
+Configuration: `config.yaml`, `paths.yaml`, `file_paths.yaml`,
+`hyperparameters.yaml`.
+
+Generated artefacts (`models/`, `grid_search/`, `metrics/`, `results/`,
+`feature_importances/`, `ensemble/`, `visualisations/`, `log`) are gitignored.

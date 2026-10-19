@@ -1,0 +1,637 @@
+########
+# init #
+########
+
+import os
+import sys
+from pathlib import Path
+import polars as pl
+
+from scripts.utils import CacheManager
+
+# Create cache manager instance
+cache_manager = CacheManager()
+
+# config
+# ------
+configfile: "../paths.shared.yaml"
+configfile: "config.yaml"
+configfile: "paths.yaml"
+
+#########
+# paths #
+#########
+
+LOCAL_ROOT = Path(workflow.basedir).resolve()
+ENV_ROOT = LOCAL_ROOT.parent
+sys.path.insert(0, str(LOCAL_ROOT))
+sys.path.insert(0, str(ENV_ROOT))
+
+from helpers import create_housekeeping_dirs, resolve_env_path, resolve_local_path
+from workflow_helpers import create_batches, create_file_mapping, get_domain_map, get_mem_mb, get_runtime
+
+PATHS_SHARED = config["shared"]["paths"]
+DW_CFG       = config["data_wrangling"]
+DW_PATHS     = DW_CFG["paths"]
+
+CFG_CONSTANTS      = DW_CFG["constants"]
+CFG_FILTERING      = DW_CFG["filtering"]
+CFG_BATCHING       = DW_CFG["batching"]
+CFG_RESOURCES      = DW_CFG["resources"]
+CFG_RUNTIME        = DW_CFG["runtime"]["species_subworkflow"]
+CFG_RULE_RESOURCES = DW_CFG["rule_resources"]
+
+PATHS_BASES   = DW_PATHS["bases"]
+PATHS_SRA     = DW_PATHS["sra"]
+PATHS_GLOBDB  = DW_PATHS["globdb"]
+PATHS_ANN     = DW_PATHS["annotations"]
+PATHS_SINGLEM = DW_PATHS["singlem"]
+PATHS_ECO     = DW_PATHS["ecoregions"]
+PATHS_OUTPUTS = DW_PATHS["outputs"]
+
+local_path = lambda raw_path: resolve_local_path(raw_path, LOCAL_ROOT)
+env_path   = lambda raw_path: resolve_env_path(raw_path, ENV_ROOT)
+
+
+# Base paths
+SANDPIPER_BASE   = local_path(PATHS_BASES["sandpiper"])
+SRA_METADATA_BASE = SANDPIPER_BASE / "metadata"
+SRA_PARSED_BASE  = SRA_METADATA_BASE / "parsed"
+GLOBDB_BASE      = local_path(PATHS_BASES["globdb"])
+OUTPUTS_BASE     = local_path(PATHS_BASES["outputs"])
+
+# SRA metadata
+# --------
+META                        = SRA_METADATA_BASE / PATHS_SRA["metadata"]
+ATTR                        = SRA_METADATA_BASE / PATHS_SRA["attributes"]
+STUDY_TITLES                = SRA_METADATA_BASE / PATHS_SRA["study_titles"]
+
+BIOME                       = SRA_PARSED_BASE / Path(PATHS_SRA["biome"]).name
+LATLON                      = SRA_PARSED_BASE / Path(PATHS_SRA["latlon"]).name
+DATES                       = SRA_PARSED_BASE / Path(PATHS_SRA["dates"]).name
+DEPTH                       = SRA_PARSED_BASE / Path(PATHS_SRA["depth"]).name
+
+# Labels (using Path objects)
+TEMP                        = SRA_PARSED_BASE / Path(PATHS_SRA["temp"]).name
+PH                          = SRA_PARSED_BASE / Path(PATHS_SRA["ph"]).name
+OXY                         = SRA_PARSED_BASE / Path(PATHS_SRA["oxy"]).name
+
+# GlobDB
+# ------
+GLOBDB_LABELS               = local_path(PATHS_GLOBDB["labels"])
+GLOBDB_TAXONOMY             = local_path(PATHS_GLOBDB["taxonomy"])
+GLOBDB_CDS_FNA              = str(GLOBDB_BASE / PATHS_GLOBDB["cds_fna"])
+GLOBDB_GENOME_FNA           = str(GLOBDB_BASE / PATHS_GLOBDB["genome_fna"])
+GLOBDB_CDS_FAA              = str(GLOBDB_BASE / PATHS_GLOBDB["cds_faa"])
+
+# GlobDB annotations
+# ------------------
+ANNOTATION_BASE             = local_path(PATHS_BASES["annotation_data"])
+EGGNOG_ANNOTATION_DIR       = ANNOTATION_BASE / PATHS_ANN["eggnog_dir"]
+KOFAM_ANNOTATION_DIR        = ANNOTATION_BASE / PATHS_ANN["kofam_dir"]
+
+# OG stuff
+# --------
+OG_DATA_BASE                = local_path(PATHS_BASES["og_data"])
+
+# eggNOG
+# ------
+EGGNOG                      = OG_DATA_BASE / PATHS_ANN["eggnog_file"]
+
+# KEGG  
+# ----  
+KEGG                        = OG_DATA_BASE / PATHS_ANN["kegg_file"]
+KEGG_MODULES                = OG_DATA_BASE / PATHS_ANN["kegg_modules_dir"]
+KEGG_PATHWAYS               = OG_DATA_BASE / PATHS_ANN["kegg_pathways_dir"]
+
+# singlem   
+# -------   
+# TODO: maybe symlink to data dir
+RELABUND                    = SANDPIPER_BASE / PATHS_SINGLEM["relabund"]
+ROOT                        = SANDPIPER_BASE / PATHS_SINGLEM["root"]
+
+# ecoregions    
+# ----------    
+ORGANISM_ENCODINGS          = local_path(PATHS_ECO["organism_encodings"])
+MARINE_ECOREGIONS           = PATHS_ECO["marine_url"]
+TERRESTRIAL_ECOREGIONS      = PATHS_ECO["terrestrial_url"]
+
+# climatology   
+# -----------
+
+# ocean   
+GLODAP_CRUISE               = 'data/climatology/glodap/glodap_master.csv'
+
+# TODO: add download rule for these...
+WOA_DO                      = 'data/climatology/woa/woa23/do'
+WOA_TEMP                    = 'data/climatology/woa/woa23/temp'
+GLODAP_PH                   = 'data/climatology/glodap/ph.nc'
+
+OA_MODEL                    = 'data/climatology/ocean_soda/oa_model.nc'
+# TODO: update
+MLD_MASK                    = 'data/climatology/woa/woa18/mld'
+
+
+# outputs   
+# -------   
+
+# samples
+ECOLOGICAL_SAMPLES          = local_path(PATHS_OUTPUTS["ecological_samples"])
+ALL_SAMPLES                 = local_path(PATHS_OUTPUTS["all_samples"])
+
+# prefiltered relabund
+FILTERED_RELABUND           = local_path(PATHS_OUTPUTS["filtered_relabund"])
+FILTERED_RELABUND_SPP       = local_path(PATHS_OUTPUTS["filtered_relabund_spp"])
+
+# annotations
+OUTPUT_ECOREGIONS           = local_path(PATHS_OUTPUTS["output_ecoregions"])
+
+OUTPUT_OCEAN                = 'outputs/annotations/ocean_labels.csv'
+
+OUTPUT_LAND                 = 'outputs/annotations/land_labels.csv'
+OUTPUT_GLODAP               = 'outputs/annotations/ocean_validation.csv'
+
+# species-wise features
+FULL_SPECIES_FEATURES       = str(local_path(PATHS_OUTPUTS["full_species_features"]))
+
+# sample-wise features
+FEATURES                    = env_path(PATHS_SHARED["model_training"]["features"]["sample_dir"])
+SAMPLE_RANK_RELABUND        = str(local_path(PATHS_OUTPUTS["sample_rank_relabund"]))
+SAMPLE_KEGG_MODULES         = local_path(PATHS_OUTPUTS["sample_kegg_modules"])
+SAMPLE_KEGG_PATHWAYS        = local_path(PATHS_OUTPUTS["sample_kegg_pathways"])
+
+# ogt predictions
+# final outputs
+OUTPUT_FINAL_METADATA       = env_path(PATHS_SHARED["model_training"]["metadata"]["fully_wrangled"])
+
+# labels
+LABELS = [
+    TEMP,
+    PH,
+    OXY,
+]
+
+#############
+# constants #
+#############
+
+# wildcards
+TAXONOMIC_LEVELS = CFG_CONSTANTS["taxonomic_levels"]
+
+# aggregation and weighting strategies
+AGGREGATION_METHODS = CFG_CONSTANTS["aggregation_methods"]
+
+WEIGHTING_STRATEGIES = CFG_CONSTANTS["weighting_strategies"]
+
+# filter samples
+MBP_CUTOFF = CFG_FILTERING["mbp_cutoff"]
+COV_CUTOFF = CFG_FILTERING["cov_cutoff"]
+DOMINATED_SAMPLE_CUTOFF = CFG_FILTERING["dominated_sample_cutoff"]
+
+# feature types
+AGG_FEATURE_TYPES = CFG_CONSTANTS["aggregated_feature_types"]
+
+NON_AGGREGATED_FEATURE_TYPES = CFG_CONSTANTS["non_aggregated_feature_types"]
+
+ALL_FEATURE_TYPES = AGG_FEATURE_TYPES + NON_AGGREGATED_FEATURE_TYPES
+
+# resources
+BASE_MEM_MB     = CFG_RESOURCES["base_mem_mb"]
+BASE_RUNTIME    = CFG_RESOURCES["base_runtime"]
+TOTAL_ATTEMPTS  = CFG_RESOURCES["total_attempts"]
+
+NUCLEOTIDE_GROUP_SIZE = CFG_RESOURCES["nucleotide_group_size"]
+GENOME_SPOT_GROUP_SIZE = CFG_RESOURCES["genome_spot_group_size"]
+
+################
+# housekeeping #
+################
+
+HOUSEKEEPING_DIRS = create_housekeeping_dirs(
+    path_nodes=DW_PATHS,
+    dir_nodes=list(PATHS_BASES.values()),
+    resolver=local_path,
+    local_root=LOCAL_ROOT,
+    env_root=ENV_ROOT,
+    extra_dirs=[
+        FEATURES,
+        OUTPUT_FINAL_METADATA.parent,
+        *[OUTPUTS_BASE / "features" / "sample" / feature_type for feature_type in ALL_FEATURE_TYPES],
+    ],
+)
+
+# feature collections
+# For aggregated features
+AGGREGATED_FEATURES = expand(str(FEATURES / '{feature_type}' / '{agg}~{weight}.csv'),
+                            feature_type=AGG_FEATURE_TYPES,
+                            agg=AGGREGATION_METHODS,
+                            weight=WEIGHTING_STRATEGIES)
+
+# For non-aggregated features (when you update taxonomic_features to use wildcards)
+NON_AGGREGATED_FEATURES = expand(SAMPLE_RANK_RELABUND,
+                                 rank=TAXONOMIC_LEVELS)
+# Add single-file features
+NON_AGGREGATED_FEATURES.extend([
+    str(SAMPLE_KEGG_MODULES),
+    str(SAMPLE_KEGG_PATHWAYS),
+])
+
+# feature mapping
+FULL_SPECIES_FEATURE_MAP = {
+    "nucleotide": FULL_SPECIES_FEATURES.format(feature_type="nucleotide"),
+    "genome_spot": FULL_SPECIES_FEATURES.format(feature_type="genome_spot"),
+    "eggnog": str(EGGNOG),
+    "kegg": str(KEGG),
+}
+
+
+create_file_mapping = cache_manager.cache_results(create_file_mapping)
+create_batches = cache_manager.cache_results(create_batches)
+get_domain_map = cache_manager.cache_results(get_domain_map)
+
+# Create file mappings for all three file types
+GENOME_FILE_MAP     = create_file_mapping(GLOBDB_GENOME_FNA)
+CDS_FILE_MAP        = create_file_mapping(GLOBDB_CDS_FNA)
+PROTEIN_FILE_MAP    = create_file_mapping(GLOBDB_CDS_FAA)
+
+GLOBDB_ACCS = sorted(list(
+        set(GENOME_FILE_MAP.keys()) 
+    &   set(CDS_FILE_MAP.keys()) 
+    &   set(PROTEIN_FILE_MAP.keys())
+    ))
+
+# Create batched file mappings
+BATCH_SIZE          = CFG_BATCHING["batch_size"]
+GENOME_BATCHES      = create_batches(GENOME_FILE_MAP, BATCH_SIZE, GLOBDB_ACCS)
+CDS_BATCHES         = create_batches(CDS_FILE_MAP, BATCH_SIZE, GLOBDB_ACCS)
+PROTEIN_BATCHES     = create_batches(PROTEIN_FILE_MAP, BATCH_SIZE, GLOBDB_ACCS)
+
+BATCH_IDS           = sorted(GENOME_BATCHES.keys())
+
+print(f"Total batches created: {len(BATCH_IDS)}")
+
+DOMAIN_MAP          = get_domain_map(GLOBDB_LABELS, GLOBDB_ACCS)
+
+
+#########
+# rules #
+#########
+
+print(expand(FULL_SPECIES_FEATURES, feature_type=AGG_FEATURE_TYPES))
+
+
+localrules: run_species_feature_batches
+
+rule all:
+    input:
+        # Feature files themselves
+        AGGREGATED_FEATURES,
+        NON_AGGREGATED_FEATURES,
+        # expand(FULL_SPECIES_FEATURES, feature_type=AGG_FEATURE_TYPES),
+        OUTPUT_FINAL_METADATA,  # The labeled metadata
+        # OUTPUT_LAND,
+        # OUTPUT_OCEAN,
+
+# quality control
+# ----------------
+rule ecological_samples:
+    input:
+        meta                    = META, 
+        attr                    = ATTR,
+        root                    = ROOT,
+        relabund                = RELABUND,
+
+        study_titles            = STUDY_TITLES,
+        organism_encodings      = ORGANISM_ENCODINGS,
+
+        biome                   = BIOME,
+        latlon                  = LATLON,
+        dates                   = DATES,
+        depth                   = DEPTH
+    params:
+        mbp_cutoff              = MBP_CUTOFF,
+        cov_cutoff              = COV_CUTOFF,
+        dominated_cutoff        = DOMINATED_SAMPLE_CUTOFF
+    resources:
+        mem_mb                  = CFG_RULE_RESOURCES["ecological_samples"]["mem_mb"]
+    threads: 1
+    output:
+        filtered_samples        = ECOLOGICAL_SAMPLES,
+        filtered_relabund       = FILTERED_RELABUND,
+        filtered_relabund_spp   = FILTERED_RELABUND_SPP,
+    script:
+        "scripts/ecological_samples.py"
+
+
+rule all_samples:
+    input:
+        filtered_samples        = ECOLOGICAL_SAMPLES,
+        # comparison_samples      = COMPARISON_SAMPLES
+    output:
+        output                  = ALL_SAMPLES
+    # run:
+        # (pl.concat([
+        #     pl.read_csv(ECOLOGICAL_SAMPLES), 
+        #     pl.read_csv(COMPARISON_SAMPLES)],
+        #     how='diagonal')
+        # .write_csv(ALL_SAMPLES))
+    shell: 
+        "cp {input.filtered_samples} {output.output}"
+
+        
+
+# annotations
+# -----------
+
+# assigning each sample to an ecoregion
+rule ecoregions:
+    input:
+        input                   = ECOLOGICAL_SAMPLES
+    params:
+        terrestrial_ecoregions  = TERRESTRIAL_ECOREGIONS,
+        marine_ecoregions       = MARINE_ECOREGIONS
+    resources:
+        mem_mb                  = CFG_RULE_RESOURCES["ecoregions"]["mem_mb"]
+    threads: 1
+    output:
+        output                  = OUTPUT_ECOREGIONS
+    script:
+        "scripts/ecoregions.py"
+
+# TODO: integrate
+# using gridded data to fill in gaps from SRA metadata
+
+rule ocean_annotations:
+    input:
+        filtered_samples        = ECOLOGICAL_SAMPLES,
+        glodap_cruise           = GLODAP_CRUISE,
+        woa_do                  = WOA_DO,
+        woa_temp                = WOA_TEMP,
+        glodap_ph               = GLODAP_PH,
+        oa_model                = OA_MODEL,
+        mld_mask                = MLD_MASK
+    output:
+        output                  = OUTPUT_OCEAN,
+        glodap_output           = OUTPUT_GLODAP
+    resources:
+        mem_mb                  = 50000
+    conda:
+        "envs/annotation.yaml"
+    script:
+        "scripts/ocean_annotations.py"
+
+rule land_annotations:
+    input:
+        filtered_samples        = ECOLOGICAL_SAMPLES,
+    params:
+        nc_path                 = 'data/climatology/'
+    output:
+        output                  = OUTPUT_LAND
+        # output                  = "test_annotations.csv"
+    conda:
+        "envs/annotation.yaml"
+    threads: 10
+    script:
+        "scripts/land_annotations.py"
+
+
+# collate annotations from raw files
+# -----------------------------------
+# rule collate_eggnog:
+#     params:
+#         annotation_dir          = EGGNOG_ANNOTATION_DIR
+#     resources:
+#         mem_mb                  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["collate_annotations"]["mem_mb_multiplier"], TOTAL_ATTEMPTS),
+#         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+#     threads: 1
+#     retries: TOTAL_ATTEMPTS
+#     output:
+#         output                  = EGGNOG
+#     script:
+#         "scripts/species_eggnog.py"
+
+# rule collate_kegg:
+#     params:
+#         annotation_dir          = KOFAM_ANNOTATION_DIR
+#     resources:
+#         mem_mb                  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["collate_annotations"]["mem_mb_multiplier"], TOTAL_ATTEMPTS),
+#         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+#     threads: 1
+#     retries: TOTAL_ATTEMPTS
+#     output:
+#         output                  = KEGG
+#     script:
+#         "scripts/species_kegg.py"
+
+# feature engineering
+
+
+# species-wise feature generation rules (batched)
+# ----------------------------------------------
+# Add this rule for testing
+# rule create_test_config:
+#     run:
+#         import json
+#         from pathlib import Path
+        
+#         # Use first batch for testing
+#         test_batch_id = BATCH_IDS[0]
+        
+#         config_data = {
+#             'batch_id': test_batch_id,
+#             'feature_types': AGG_FEATURE_TYPES,
+#             'genome_batch': {k: v for k, v in list(GENOME_BATCHES[test_batch_id].items())[:5]},  # Just first 5
+#             'cds_batch': {k: v for k, v in list(CDS_BATCHES[test_batch_id].items())[:5]},
+#             'protein_batch': {k: v for k, v in list(PROTEIN_BATCHES[test_batch_id].items())[:5]},
+#             'domain_map': DOMAIN_MAP.to_dict(as_series=False),
+#             'output_dir': str(local_path(PATHS_OUTPUTS["test_features_dir"])),
+#             'base_mem_mb': BASE_MEM_MB,
+#             'base_runtime': BASE_RUNTIME,
+#             'total_attempts': TOTAL_ATTEMPTS
+#         }
+        
+#         with open('test_subworkflow_config.json', 'w') as f:
+#             json.dump(config_data, f, indent=2)
+        
+#         print("Created test_subworkflow_config.json")
+
+
+# rule run_species_feature_batches:
+#     output:
+#         batch_files = expand(str(local_path(PATHS_OUTPUTS["species_batches"])),
+#                             feature_type=AGG_FEATURE_TYPES,
+#                             allow_missing=True)
+#     threads: 1
+#     run:
+#         import subprocess
+#         import json
+#         from pathlib import Path
+
+#         batch_id = wildcards.batch_id
+        
+#         # Get the batch data directly from the global variables
+#         genome_batch = GENOME_BATCHES[batch_id]
+#         cds_batch = CDS_BATCHES[batch_id]
+#         protein_batch = PROTEIN_BATCHES[batch_id]
+        
+#         # Prepare config for subworkflow - pass all feature types
+#         config_data = {
+#             'batch_id': batch_id,
+#             'feature_types': AGG_FEATURE_TYPES,  # Pass all feature types
+#             'genome_batch': genome_batch,
+#             'cds_batch': cds_batch,
+#             'protein_batch': protein_batch,
+#             'domain_map': DOMAIN_MAP.to_dict(as_series=False),
+#             'output_dir': str(local_path(PATHS_OUTPUTS["species_batches"]).parent.parent),
+#             'base_mem_mb': CFG_RUNTIME["batch_base_mem_mb"],
+#             'base_runtime': CFG_RUNTIME["batch_base_runtime"],
+#             'total_attempts': TOTAL_ATTEMPTS
+#         }
+        
+#         # Create output directory
+#         output_dir = Path(config_data['output_dir'])
+#         output_dir.mkdir(parents=True, exist_ok=True)
+        
+#         # Write config to temporary file
+#         config_file = output_dir / f'config_batch_{batch_id}.json'
+#         with open(config_file, 'w') as f:
+#             json.dump(config_data, f)
+        
+#         # Run subworkflow
+#         cmd = [
+#             'snakemake',
+#             '--snakefile', CFG_RUNTIME["snakefile"],
+#             '--profile', CFG_RUNTIME["profile"],
+#             '--configfile', str(config_file),
+#             '-j', str(CFG_RUNTIME["jobs"]),
+#             '--group-components', 
+#             f'nucleotide_features={NUCLEOTIDE_GROUP_SIZE}', 
+#             f'genome_spot_features={GENOME_SPOT_GROUP_SIZE}',
+#         ]
+
+#         if CFG_RUNTIME["rerun_incomplete"]:
+#             cmd.append('--rerun-incomplete')
+#         if CFG_RUNTIME["use_conda"]:
+#             cmd.append('--use-conda')
+#         if CFG_RUNTIME["nolock"]:
+#             cmd.append('--nolock')
+        
+#         subprocess.run(cmd, check=True)
+
+        
+
+# rule concat_all_species_features:
+#     input:
+#         batch_files = lambda wildcards: expand(str(local_path(PATHS_OUTPUTS["species_batches"])),
+#                                               batch_id=BATCH_IDS,
+#                                               feature_type=wildcards.feature_type)
+#     output:
+#         full_output = FULL_SPECIES_FEATURES
+#     wildcard_constraints:
+#         feature_type="nucleotide|genome_spot"
+#     resources:
+#         mem_mb = get_mem_mb(CFG_RULE_RESOURCES["concat_species_features"]["mem_mb"], TOTAL_ATTEMPTS),
+#         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+#     threads: 1
+#     retries: TOTAL_ATTEMPTS
+#     run:
+#         import polars as pl
+#         import shutil
+#         import os
+        
+#         dfs = []
+#         for file in input.batch_files:
+#             if os.path.exists(file) and os.path.getsize(file) > 0:
+#                 df = pl.read_csv(file)
+#                 if not df.is_empty():
+#                     dfs.append(df)
+        
+#         if dfs:
+#             combined_df = pl.concat(dfs, how="diagonal_relaxed")
+#             combined_df.write_csv(output.full_output)
+        
+#         # Clean up batch files
+#         batch_dir = local_path(PATHS_OUTPUTS["species_batches"]).parent / wildcards.feature_type
+#         if batch_dir.exists():
+#             shutil.rmtree(batch_dir)
+
+
+# sample-wise feature generation rules
+# ------------------------------------
+# KEGG modules and pathways (custom aggregation)
+rule kegg_features:
+    input:
+        filtered_samples        = ALL_SAMPLES,
+        relabund                = FILTERED_RELABUND_SPP,
+        globdb_taxonomy         = GLOBDB_TAXONOMY,
+        kegg                    = KEGG,
+        kegg_modules            = KEGG_MODULES,
+        kegg_pathways           = KEGG_PATHWAYS
+    output:
+        module_output           = SAMPLE_KEGG_MODULES,
+        pathway_output          = SAMPLE_KEGG_PATHWAYS
+    resources:
+        mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["kegg_features"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 2
+    retries: TOTAL_ATTEMPTS
+    script:
+        "scripts/kegg.py"
+
+
+rule sample_wise_features:
+    input:
+        relabund                = FILTERED_RELABUND_SPP,
+        tax_acc_map             = GLOBDB_LABELS,
+        species_wise_features   = lambda wildcards: FULL_SPECIES_FEATURE_MAP[wildcards.feature_type]
+    params:
+        aggregation_method      = lambda wildcards: [wildcards.agg],
+        weighting_strategy      = lambda wildcards: [wildcards.weight],
+        uncommon_feature_cutoff = CFG_FILTERING["uncommon_feature_cutoff"],
+        feature_col             = lambda wildcards: CFG_CONSTANTS["feature_columns"].get(wildcards.feature_type)  # None for non-annotation features
+    output:
+        output                  = str(FEATURES / '{feature_type}' / '{agg}~{weight}.csv')
+    resources:
+        mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["sample_wise_features"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    retries: TOTAL_ATTEMPTS
+    script:
+        "scripts/sample_wise_features.py"
+
+
+# creating featuresets for all taxonomic levels
+rule taxonomic_features:
+    input:
+        filtered_samples        = ALL_SAMPLES,
+        relabund                = FILTERED_RELABUND
+    output:
+        output                  = SAMPLE_RANK_RELABUND
+    wildcard_constraints:
+        rank="|".join(TAXONOMIC_LEVELS)
+    resources:
+        mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["taxonomic_features"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    retries: TOTAL_ATTEMPTS
+    script:
+        "scripts/taxonomic_features.py"
+
+# combine metadata and split into train/test
+# -----------------------------------------
+rule split_data:
+    input:
+        filtered_samples        = ECOLOGICAL_SAMPLES,
+        ecoregions              = OUTPUT_ECOREGIONS,
+        organism_encodings      = ORGANISM_ENCODINGS,
+        meta                    = META,
+        labels                  = LABELS,  # Pass the list of label files
+    output:
+        output                  = OUTPUT_FINAL_METADATA
+    resources:
+        mem_mb                  = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
+        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    retries: TOTAL_ATTEMPTS
+    script:
+        "scripts/split_data.py"

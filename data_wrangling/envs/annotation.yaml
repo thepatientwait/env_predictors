@@ -1,0 +1,10 @@
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+- polars
+- netCDF4
+- joblib
+- rasterio
+- cdsapi

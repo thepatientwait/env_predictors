@@ -1,0 +1,8 @@
+shared:
+  paths:
+    model_training:
+      metadata:
+        fully_wrangled: "model_training/data/metadata/fully_wrangled_metadata.csv"
+        comparison_samples: "model_training/data/metadata/data/comparison_samples.csv"
+      features:
+        sample_dir: "data_wrangling/outputs/features/sample"

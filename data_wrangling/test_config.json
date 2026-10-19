@@ -1,0 +1,21 @@
+{
+    "batch_id": "0",
+    "feature_types": ["nucleotide", "genome_spot"],
+    "genome_batch": {
+        "TEST_ACC_001": "/path/to/test/genome1.fna",
+        "TEST_ACC_002": "/path/to/test/genome2.fna"
+    },
+    "cds_batch": {
+        "TEST_ACC_001": "/path/to/test/cds1.fna",
+        "TEST_ACC_002": "/path/to/test/cds2.fna"
+    },
+    "protein_batch": {
+        "TEST_ACC_001": "/path/to/test/protein1.faa",
+        "TEST_ACC_002": "/path/to/test/protein2.faa"
+    },
+    "domain_map": {"TEST_ACC_001": "Bacteria", "TEST_ACC_002": "Archaea"},
+    "output_dir": "/tmp/test_species_features",
+    "base_mem_mb": 4000,
+    "base_runtime": "8h",
+    "total_attempts": 3
+}
