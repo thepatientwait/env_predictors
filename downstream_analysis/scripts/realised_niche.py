@@ -128,6 +128,15 @@ def main():
         (pl.col("supported") & ((pl.col("frac_below_tmin") > 0.5) | (pl.col("frac_above_tmax") > 0.5))).alias("outside_range"))
     niche = niche.with_columns(pl.lit(med).alias("calibration_median"), pl.lit(mad).alias("calibration_sd"))
 
+    sup = niche.filter(pl.col("supported") & pl.col("alt_q50").is_not_null())
+    if sup.height > 10:
+        logger.info(f"primary (taxonomic) vs alternative (genome-feature) sample model, realised median: "
+                    f"Pearson r = {sup.select(pl.corr('realised_q50', 'alt_q50')).item():.3f} over {sup.height} supported species")
+    sub = sup.filter(pl.col("measured_q50").is_not_null())
+    if sub.height > 10:
+        logger.info(f"realised median from MEASURED-temperature samples only vs all samples: "
+                    f"Pearson r = {sub.select(pl.corr('realised_q50', 'measured_q50')).item():.3f} over {sub.height} species")
+
     os.makedirs(os.path.dirname(snakemake.output["niche"]), exist_ok=True)
     niche.write_csv(snakemake.output["niche"])
     logger.info(f"{niche.height} species with both niches; supported {niche['supported'].sum()}; "
