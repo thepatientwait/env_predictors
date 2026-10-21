@@ -49,6 +49,7 @@ model_training:
       image: "visualisations/{style}/full/{feature_type}/{sub_type}~{target}~{model}.png"
       logo_image: "visualisations/logo/{feature_type}/{sub_type}~{target}~{model}~{group_factor}.png"
       logi_image_dir: "visualisations/logi/{feature_type}/{sub_type}~{target}~{model}~{group_factor}/"
+      pca_image: "visualisations/pca/{feature_type}/{sub_type}~{target}.png"
 
     feature_importance:
       csv: "feature_importances/full/{feature_type}/{sub_type}~{target}~{model}_importances.csv"

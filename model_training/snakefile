@@ -170,6 +170,12 @@ rule all:
             PATHS_VIZ["logi_image_dir"],
             zip_wildcards_dict,
             wildcards_dict),
+        # PCA of selected features
+        # ------------------------
+        partial_zip_expand(
+            PATHS_VIZ["pca_image"],
+            zip_wildcards_dict,
+            {'target': TARGETS}),
         # final validation and aggregation
         # --------------------------------
         # PATHS_FINAL["aggregated_metrics_csv"],
@@ -411,6 +417,26 @@ rule visualisation_logi:
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     script:
         'scripts/analysis/visualisation_logi.py'
+
+# PCA of the selected features, coloured by each group factor (one subplot per factor)
+rule pca_plot:
+    input:
+        train       = PATHS_SEL["train"],
+        test        = PATHS_SEL["test"],
+        metadata    = FILTERED_SAMPLES
+    output:
+        image       = PATHS_VIZ["pca_image"]
+    params:
+        group_factors = GROUP_FACTORS,
+        pca_cfg       = CFG_VIS["pca"],
+        mpl_style     = MPL_STYLE
+    threads: 1
+    retries: CFG_RULE_RESOURCES["pca_plot"]["retries"]
+    resources:
+        mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["pca_plot"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    script:
+        'scripts/analysis/pca_plot.py'
 
 # visualise the feature importances of the best model
 rule importances:
