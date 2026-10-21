@@ -37,6 +37,23 @@ def metrics(y, p):
             "rmse": float(np.sqrt(np.mean(resid ** 2))), "pcc": float(np.corrcoef(y, p)[0, 1])}
 
 
+def stream_rows(path, wanted, columns):
+    """DataFrame (acc + `columns` as Float32; empty / NaN -> 0) for the lines of `path` whose first field is in `wanted`."""
+    with open(path) as handle:
+        header = handle.readline().rstrip("\n").split(",")
+        pos = {name: i for i, name in enumerate(header)}
+        idx = [pos[c] for c in columns]
+        accs, rows = [], []
+        for line in handle:
+            acc = line[:line.index(",")]
+            if acc not in wanted:
+                continue
+            fields = line.rstrip("\n").split(",")
+            rows.append([float(fields[i]) if fields[i] not in ("", "NaN", "nan") else 0.0 for i in idx])
+            accs.append(acc)
+    return pl.DataFrame(np.array(rows, dtype=np.float32), schema=columns).with_columns(pl.Series("acc", accs)).select(["acc"] + columns)
+
+
 def forest(params):
     return RandomForestRegressor(**params, random_state=int(CFG["seed"]), n_jobs=int(THREADS))
 
@@ -57,11 +74,9 @@ def main():
         pool = pool.sample(int(CFG["max_gridded_train"]), seed=int(CFG["seed"]))
         logger.info(f"subsampled to {pool.height}")
 
-    feats = (pl.scan_csv(FEATURES_CSV, infer_schema=False).select(["acc"] + features)
-             .filter(pl.col("acc").is_in(pool["acc"]))
-             .with_columns(pl.exclude("acc").cast(pl.Float32, strict=False))
-             .with_columns(pl.exclude("acc").fill_null(0.0).fill_nan(0.0))
-             .collect(engine="streaming"))
+    # Stream the (multi-GB, thousands of columns) sample feature table line by line: only rows of pooled samples
+    # are split into fields, so memory stays small even for the largest feature sets (KEGG: ~9 GB of text).
+    feats = stream_rows(FEATURES_CSV, set(pool["acc"].to_list()), features)
     grid = pool.join(feats, on="acc", how="inner")
     logger.info(f"gridded samples with features: {grid.height}")
 
