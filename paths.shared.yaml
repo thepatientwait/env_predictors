@@ -9,6 +9,8 @@ shared:
     species:
       features_dir: "data_wrangling/outputs/features/species"
       globdb_labels: "data_wrangling/data/globdb/globdb_labels.csv"
+      species_map: "data_wrangling/data/globdb/globdb_species_map.csv"
+      relabund: "data_wrangling/data/filtered_relabund_spp.csv"
     ogt:
       genomespot_tsv: "data_wrangling/data/ogt/genomespot_ogt.tsv"
       spreadsheet: "data_wrangling/data/ogt/ogt.xlsx"

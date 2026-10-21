@@ -55,7 +55,7 @@ def main():
         n = min(folds, len(set(groups)))
         out.append(run_folds(GroupKFold(n).split(X, y, groups), X, y, accs, rank))
 
-    test_mask = (labels["partition"] == "test").to_numpy()
+    test_mask = (labels["partition"] == "test").fill_null(False).to_numpy()
     test_families = set(labels.filter(pl.col("partition") == "test")["family"].to_list())
     if test_mask.sum() > 0:
         train_mask = ~np.isin(labels["family"].fill_null("NA").to_numpy(), list(test_families))
@@ -65,7 +65,7 @@ def main():
 
     pred = pl.concat(out)
     summary = pl.DataFrame([{"scheme": s, **metrics(g["real"].to_numpy(), g["pred"].to_numpy())}
-                            for s, g in pred.group_by("scheme", maintain_order=True)]).with_columns(
+                            for (s,), g in pred.group_by("scheme", maintain_order=True)]).with_columns(
         pl.lit(TARGET).alias("target"), pl.lit(snakemake.wildcards["ogt_features"]).alias("features"),
         pl.lit(len(names)).alias("n_features"))
     for path in (OUT_PRED, OUT_METRICS):

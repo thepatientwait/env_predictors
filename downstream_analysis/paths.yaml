@@ -13,6 +13,8 @@ downstream_analysis:
       inventory_csv: "results/tables/inventory.csv"
       test_metrics_csv: "results/tables/test_metrics.csv"
       conformal_csv: "results/tables/conformal_coverage.csv"
+      loso_csv: "results/niche/loso_niche.csv"
+      niche_csv: "results/niche/species_niche.csv"
       gridded_csv: "results/tables/gridded_experiments.csv"
       cv_metrics_csv: "results/tables/cv_metrics.csv"
       logo_metrics_csv: "results/tables/logo_metrics.csv"

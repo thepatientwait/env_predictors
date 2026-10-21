@@ -1,0 +1,19 @@
+"""Table: the species whose realised niche disagrees most with their genome-based growth range."""
+import polars as pl
+
+from common.tables import write_table
+
+cfg = snakemake.params["cfg"]
+niche = pl.read_csv(snakemake.input["niche"]).filter(pl.col("disagrees"))
+top = niche.with_columns(pl.col("z_offset").abs().alias("_a")).sort("_a", descending=True).head(int(cfg["top_n"]))
+out = top.select(
+    pl.col("species").alias("Species"), pl.col("phylum").alias("Phylum"),
+    pl.col("realised_n_samples").alias("Samples"), pl.col("realised_n_bioprojects").alias("Studies"),
+    pl.col("realised_q50").alias("Realised median"), pl.col("realised_q05").alias("Realised 5%"), pl.col("realised_q95").alias("Realised 95%"),
+    pl.col("tmin").alias("Tmin"), pl.col("ogt").alias("Topt"), pl.col("tmax").alias("Tmax"),
+    pl.col("z_offset").alias("z"),
+    pl.when(pl.col("ogt_measured").is_not_null()).then(pl.lit("measured")).otherwise(pl.lit("predicted")).alias("Optimum"))
+write_table(out, snakemake.params["stem"],
+            "Species whose realised temperature niche (abundance-weighted sample temperatures) departs most from the genome-based "
+            "growth range. z = offset of (realised median - Topt) from the calibration offset of species with measured optima, in SD units.",
+            "tab:niche_disagreements", digits=1)

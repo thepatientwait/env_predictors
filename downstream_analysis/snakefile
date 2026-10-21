@@ -42,6 +42,8 @@ CFG_WORKFLOW = DS_CFG["workflow"]
 CFG_SCORING = DS_CFG["scoring"]
 CFG_STATS = DS_CFG["statistics"]
 CFG_CONFORMAL = DS_CFG["conformal"]
+CFG_NICHE = DS_CFG["niche"]
+NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
 CFG_VIS = DS_CFG["visualization"]
 CFG_RESOURCES = DS_CFG["resources"]
 CFG_RULE_RESOURCES = DS_CFG["rule_resources"]
@@ -119,6 +121,9 @@ wildcard_constraints:
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor", "conformal"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
+if NICHE_ON:
+    FIGURES.append("niche")
+    PUB_TABLES.append("niche_disagreements")
 if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
@@ -168,6 +173,15 @@ def pred_fig_files(wildcards=None):
 def pred_table_files(wildcards=None):
     return [f for n in PRED_TABLES for f in table_files(n)]
 
+
+# --- niche analysis inputs ---
+SPECIES_PATHS = config["shared"]["paths"]["species"]
+SPECIES_MAP = resolve_env_path(SPECIES_PATHS["species_map"], ENV_ROOT).as_posix()
+RELABUND_SPP = resolve_env_path(SPECIES_PATHS["relabund"], ENV_ROOT).as_posix()
+OGT_PREDICTIONS = mt_path(MT_PATHS["ogt"]["predictions"]).format(ogt_features=CFG_NICHE["ogt_features"])
+OGT_METRICS = {t: mt_path(MT_PATHS["ogt"]["evaluation_metrics"]).format(ogt_features=CFG_NICHE["ogt_features"], ogt_target=t)
+               for t in ("ogt", "tmin", "tmax")}
+NICHE_TEMP_FILES = {k: PRED_PATTERN.format(**m) for k, m in CFG_NICHE["temperature_models"].items()}
 
 HOUSEKEEPING_DIRS = create_housekeeping_dirs(
     path_nodes=DS_PATHS["outputs"],
@@ -528,7 +542,7 @@ rule predict_unlabelled:
     wildcard_constraints:
         feature_type = "[^/]+",
         sub_type     = "[^/]+",
-        target       = "|".join(TARGETS),
+        target       = "|".join(sorted(set(TARGETS) | {m["target"] for m in CFG_NICHE["temperature_models"].values()})),
         model        = "|".join(MODELS),
     threads: 8
     retries: CFG_RULE_RESOURCES["predict_unlabelled"]["retries"]
@@ -740,6 +754,92 @@ rule fig_gridded_experiments:
         env("plots")
     script:
         "scripts/fig_gridded_experiments.py"
+
+
+# realised vs fundamental temperature niche of species
+# ----------------------------------------------------
+rule realised_niche:
+    input:
+        species_map  = SPECIES_MAP,
+        relabund     = RELABUND_SPP,
+        ogt          = OGT_PREDICTIONS,
+        metrics_ogt  = OGT_METRICS["ogt"],
+        metrics_tmin = OGT_METRICS["tmin"],
+        metrics_tmax = OGT_METRICS["tmax"],
+        temp_primary = NICHE_TEMP_FILES["primary"],
+        temp_alt     = NICHE_TEMP_FILES["alternative"],
+        metadata     = UP_METADATA,
+    output:
+        niche = OUT["niche_csv"]
+    params:
+        cfg = CFG_NICHE
+    threads: 4
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/realised_niche.py"
+
+
+# circularity check: remove each species from its own samples and re-predict (taxonomic model, selected genera only)
+rule loso_niche:
+    input:
+        model           = mt_path(MT_PATHS["grid_search"]["pickle"]).format(**CFG_NICHE["temperature_models"]["primary"]),
+        train           = mt_path(MT_PATHS["selected_features"]["train"]).format(**CFG_NICHE["temperature_models"]["primary"]),
+        genus_features  = (FEATURES_ROOT / CFG_NICHE["temperature_models"]["primary"]["feature_type"] / (CFG_NICHE["temperature_models"]["primary"]["sub_type"] + ".csv")).as_posix(),
+        relabund        = RELABUND_SPP,
+    output:
+        loso = OUT["loso_csv"]
+    params:
+        cfg = CFG_NICHE
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = get_runtime("6h", TOTAL_ATTEMPTS),
+    conda:
+        env("predict")
+    script:
+        "scripts/loso_niche.py"
+
+
+rule fig_niche:
+    input:
+        niche = OUT["niche_csv"]
+    output:
+        fig_out("niche")
+    params:
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche.py"
+
+
+rule table_niche:
+    input:
+        niche = OUT["niche_csv"]
+    output:
+        table_files("niche_disagreements")
+    params:
+        stem = f"{PUB_TABLE_DIR}/niche_disagreements", cfg = CFG_NICHE,
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_niche.py"
 
 
 # publication tables (CSV + LaTeX booktabs)

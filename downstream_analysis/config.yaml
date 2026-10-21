@@ -7,6 +7,8 @@ downstream_analysis:
     feature_sets: null
     # include the gridded-label experiments (needs model_training/results/gridded/*)
     gridded: false
+    # realised-vs-fundamental temperature niche (needs model_training OGT outputs)
+    niche: false
     models:
       - rf
     # feature types whose sub_type is a taxonomic rank rather than <aggregate>~<weight>
@@ -32,6 +34,20 @@ downstream_analysis:
     levels: [0.8, 0.9, 0.95]
     headline_level: 0.9
     headline_factor: bioproject
+
+  niche:
+    # sample-level temperature models used for realised niches. The taxonomic model is primary because it does
+    # not use genome features, so it is not circular with the genome-based fundamental niche.
+    temperature_models:
+      primary:     {feature_type: rank_relabund, sub_type: genus, target: temp, model: rf}
+      alternative: {feature_type: genome_spot, sub_type: arithmetic_mean~sqrt_abundance, target: temp, model: rf}
+    ogt_features: genome_spot_nucleotide    # model_training ogt.feature_sets entry defining the fundamental niche
+    min_relabund: 0.001      # ignore trace occurrences
+    min_samples: 20          # a species needs this many samples ...
+    min_bioprojects: 3       # ... from at least this many studies to be 'supported'
+    z_threshold: 2.0
+    loso_max_samples: 200    # leave-one-species-out: re-predict at most this many samples per species
+    top_n: 25                # rows in the disagreement table
 
   statistics:
     n_bootstrap: 1000
