@@ -30,6 +30,13 @@ data_wrangling:
       eggnog: eggNOG_OGs
       kegg: KEGG
 
+  # gridded / climatological label products (separate from measured labels: `labelgrid~<target>`).
+  # column of ocean_labels.csv (WOA/GLODAP) and land_labels.csv (OpenLandMap pH, ERA5-Land soil temperature)
+  gridded_labels:
+    ph:   {ocean: geo_ph,   land: ph_olm}
+    oxy:  {ocean: geo_oxy}
+    temp: {ocean: geo_temp, land: daily_average}
+
   filtering:
     mbp_cutoff: 1000
     cov_cutoff: 50

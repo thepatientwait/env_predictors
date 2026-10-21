@@ -7,8 +7,9 @@ from sklearn.model_selection    import train_test_split
 
 try:
     from snakemake.script       import snakemake
-except ModuleNotFoundError:
-    snakemake = None
+except ImportError:
+    # Snakemake injects `snakemake` into the script's globals; the import above is only a convenience
+    snakemake = globals().get('snakemake')
 
 import os
 
@@ -124,6 +125,56 @@ def group_stratified_train_test_split(
     return full_df
 
 
+def add_label_source(df: pl.DataFrame, mapping: dict) -> pl.DataFrame:
+    """`label~<t>_source`: 'measured' where a measured label exists, else 'gridded' where a gridded one does."""
+    for target in mapping:
+        grid = f'labelgrid~{target}'
+        if f'label~{target}' not in df.columns or grid not in df.columns:
+            continue
+        df = df.with_columns(
+            pl.when(pl.col(f'label~{target}').is_not_null()).then(pl.lit('measured'))
+              .when(pl.col(grid).is_not_null()).then(pl.lit('gridded'))
+              .otherwise(None).alias(f'label~{target}_source'))
+    return df
+
+
+def get_gridded_labels(
+    gridded_files:  dict,
+    mapping:        dict,
+    metadata:       pl.DataFrame
+    ) ->            pl.DataFrame:
+    """Gridded/climatology labels per target, as `labelgrid~<target>` (+ `_product` = ocean|land).
+
+    `gridded_files`  {'ocean': path, 'land': path}
+    `mapping`        {target: {'ocean': column, 'land': column}}; an absent product means none exists
+                     (e.g. no gridded oxygen on land). Ocean takes precedence where both exist.
+    These are modelled / climatological estimates, not measurements, so they live in separate
+    columns and never overwrite `label~<target>`.
+    """
+    tables = {name: pl.read_csv(path, infer_schema_length=10000) for name, path in gridded_files.items()}
+    out = metadata.select('acc')
+    for target, cols in mapping.items():
+        parts = []
+        for product in ('ocean', 'land'):
+            col = cols.get(product)
+            if not col or product not in tables:
+                continue
+            parts.append(
+                tables[product]
+                .select('acc', pl.col(col).cast(pl.Float64, strict=False).fill_nan(None).alias('value'))
+                .drop_nulls('value')
+                .unique('acc', keep='first')
+                .with_columns(pl.lit(product).alias('product')))
+        if not parts:
+            continue
+        gridded = pl.concat(parts).unique('acc', keep='first', maintain_order=True)
+        out = out.join(
+            gridded.select('acc', pl.col('value').alias(f'labelgrid~{target}'),
+                           pl.col('product').alias(f'labelgrid~{target}_product')),
+            on='acc', how='left', coalesce=True)
+    return out
+
+
 # start
 # -----
 def main():
@@ -161,6 +212,23 @@ def main():
         target_partitions = group_stratified_train_test_split(filtered_samples, labels, target, 'bioproject', test_size=0.2, seed=42)
         partitions = partitions.join(target_partitions, on='acc', how='left', coalesce=True)
 
+    # gridded labels as a separate, clearly-marked third label set
+    gridded_files = dict(snakemake.params['gridded_files'])
+    missing = [p for p in gridded_files.values() if not os.path.exists(p)]
+    if missing:
+        raise FileNotFoundError(f'gridded label files missing: {missing}; run `snakemake ocean_annotations land_annotations` first')
+    mapping       = snakemake.params.get('gridded_mapping') or {}
+    gridded       = None
+    if gridded_files and mapping:
+        logger.info('Loading gridded labels...')
+        gridded = get_gridded_labels(gridded_files, mapping, filtered_samples)
+        grid_cols = [c for c in gridded.columns if c.startswith('labelgrid~') and not c.endswith('_product')]
+        for col in grid_cols:
+            logger.info(f"Creating partition for {col}")
+            grid_labels = gridded.select('acc', col)
+            part = group_stratified_train_test_split(filtered_samples, grid_labels, col, 'bioproject', test_size=0.2, seed=42)
+            partitions = partitions.join(part, on='acc', how='left', coalesce=True)
+
     logger.info('Combining metadata...')
     # combine metadata with labels and partitions
     metadata = (
@@ -168,6 +236,8 @@ def main():
         .join(ecoregions, on='acc', how='left', coalesce=True)
         .join(labels, on='acc', how='left', coalesce=True)
         .join(partitions, on='acc', how='left', coalesce=True)
+        .pipe(lambda df: df if gridded is None else df.join(gridded, on='acc', how='left', coalesce=True))
+        .pipe(lambda df: add_label_source(df, mapping))
         .unique('acc', keep='none') # remove any duplicated samples, this indicates unresolvable issues in the metadata e.g. multiple labels for the same sample
         )
 

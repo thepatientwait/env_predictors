@@ -167,6 +167,10 @@ OUTPUT_OCEAN                = 'outputs/annotations/ocean_labels.csv'
 OUTPUT_LAND                 = 'outputs/annotations/land_labels.csv'
 OUTPUT_GLODAP               = 'outputs/annotations/ocean_validation.csv'
 
+# gridded label products used as a third label set (see config: gridded_labels)
+GRIDDED_FILES               = {'ocean': OUTPUT_OCEAN, 'land': OUTPUT_LAND}
+CFG_GRIDDED                 = DW_CFG['gridded_labels']
+
 # species-wise features
 FULL_SPECIES_FEATURES       = str(local_path(PATHS_OUTPUTS["full_species_features"]))
 CFG_SPECIES                 = DW_CFG["runtime"]["species_subworkflow"]
@@ -626,6 +630,12 @@ rule split_data:
         organism_encodings      = ORGANISM_ENCODINGS,
         meta                    = META,
         labels                  = LABELS,  # Pass the list of label files
+    params:
+        # Gridded products are read as-is and deliberately NOT declared as inputs: that would put the
+        # slow/networked ocean_annotations + land_annotations rules in every DAG. Create them with
+        #   snakemake ocean_annotations land_annotations
+        gridded_files           = {name: str(path) for name, path in GRIDDED_FILES.items()},
+        gridded_mapping         = CFG_GRIDDED,
     output:
         output                  = OUTPUT_FINAL_METADATA
     resources:
