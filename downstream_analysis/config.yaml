@@ -8,9 +8,9 @@ downstream_analysis:
     # include the gridded-label experiments (needs model_training/results/gridded/*)
     gridded: false
     # species-level temperature (OGT) models from model_training
-    ogt: false
+    ogt: true
     # realised-vs-fundamental temperature niche (needs model_training OGT outputs)
-    niche: false
+    niche: true
     models:
       - rf
     # feature types whose sub_type is a taxonomic rank rather than <aggregate>~<weight>

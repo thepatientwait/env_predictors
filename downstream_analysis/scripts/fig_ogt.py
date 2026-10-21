@@ -45,6 +45,7 @@ def main():
                 if c.height:
                     ax.scatter(k + (0.15 if scaled else -0.15), c["coverage"][0], marker=marker, s=S(20), color=tc(COLORS[k % len(COLORS)]), zorder=3)
         ax.axhline(LEVEL, ls="--", color=THEME["muted"], lw=0.8)
+        ax.set_ylim(0.80, 0.97)
         ax.set_xticks(range(len(SETS))); ax.set_xticklabels([s.replace("_", "+\n") for s in SETS], fontsize=S(5.5))
         ax.set_ylabel(f"Coverage of {int(LEVEL * 100)}% intervals\non genomeSPOT test" if j == 0 else "")
     axes[1, 0].scatter([], [], marker="o", color=THEME["fg"], s=S(14), label="Constant width")

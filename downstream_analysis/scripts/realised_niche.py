@@ -114,19 +114,37 @@ def main():
         pl.col("taxonomy").str.split(";").list.get(1).str.replace("p__", "").alias("phylum"),
         pl.col("taxonomy").str.split(";").list.last().str.replace("s__", "").alias("species"))
 
-    # calibration: species with a MEASURED optimum
+    # calibration: species with a MEASURED optimum. The offset between where a species is found and its lab
+    # optimum is estimated separately for each realised-niche estimate (primary taxonomic model, alternative
+    # genome-feature model, study-balanced mean) so each is judged against its own baseline.
     cal = niche.filter(pl.col("supported") & pl.col("ogt_measured").is_not_null())
-    med = float(cal["delta_median_ogt"].median())
-    mad = float((cal["delta_median_ogt"] - med).abs().median()) * 1.4826
-    logger.info(f"calibration species: {cal.height}; offset (realised median - measured OGT) median {med:.2f}, robust SD {mad:.2f}")
+    logger.info(f"calibration species: {cal.height}")
+    estimates = {"": "realised_q50", "_alt": "alt_q50", "_bp": "realised_bp_balanced_mean"}
+    stats_ = {}
+    for suffix, col in estimates.items():
+        d = (cal[col] - cal["ogt"]).drop_nulls()
+        med = float(d.median())
+        mad = float((d - med).abs().median()) * 1.4826
+        stats_[suffix] = (med, mad)
+        logger.info(f"offset ({col} - measured OGT): median {med:.2f}, robust SD {mad:.2f}")
     niche = niche.with_columns(
-        pl.when(pl.col("ogt_measured").is_not_null()).then(pl.lit(mad))
-          .otherwise((pl.lit(mad) ** 2 + pl.lit(rmse) ** 2).sqrt()).alias("delta_sd"))
-    niche = niche.with_columns(((pl.col("delta_median_ogt") - med) / pl.col("delta_sd")).alias("z_offset"))
+        (pl.col("realised_q50") - pl.col("ogt")).alias("delta_median_ogt"),
+        (pl.col("realised_bp_balanced_mean") - pl.col("ogt")).alias("delta_bp_ogt"))
+    for suffix, col in estimates.items():
+        med, mad = stats_[suffix]
+        sd = pl.when(pl.col("ogt_measured").is_not_null()).then(pl.lit(mad)).otherwise((pl.lit(mad) ** 2 + pl.lit(rmse) ** 2).sqrt())
+        niche = niche.with_columns(((pl.col(col) - pl.col("ogt") - med) / sd).alias(f"z_offset{suffix}"))
+    med, mad = stats_[""]
     niche = niche.with_columns(
-        (pl.col("supported") & (pl.col("z_offset").abs() > float(CFG["z_threshold"]))).alias("disagrees"),
-        (pl.col("supported") & ((pl.col("frac_below_tmin") > 0.5) | (pl.col("frac_above_tmax") > 0.5))).alias("outside_range"))
-    niche = niche.with_columns(pl.lit(med).alias("calibration_median"), pl.lit(mad).alias("calibration_sd"))
+        pl.when(pl.col("ogt_measured").is_not_null()).then(pl.lit(mad)).otherwise((pl.lit(mad) ** 2 + pl.lit(rmse) ** 2).sqrt()).alias("delta_sd"))
+    thr = float(CFG["z_threshold"])
+    # robust disagreement: the primary AND the alternative sample model AND the study-balanced mean all deviate, in the same direction
+    consistent = (pl.col("z_offset").sign() == pl.col("z_offset_alt").sign()) & (pl.col("z_offset").sign() == pl.col("z_offset_bp").sign())
+    niche = niche.with_columns(
+        (pl.col("supported") & (pl.col("z_offset").abs() > thr) & (pl.col("z_offset_alt").abs() > thr) & consistent).alias("disagrees"),
+        (pl.col("supported") & (pl.col("z_offset").abs() > thr)).alias("disagrees_primary_only"),
+        (pl.col("supported") & ((pl.col("frac_below_tmin") > 0.5) | (pl.col("frac_above_tmax") > 0.5))).alias("outside_range"),
+        pl.lit(med).alias("calibration_median"), pl.lit(mad).alias("calibration_sd"))
 
     sup = niche.filter(pl.col("supported") & pl.col("alt_q50").is_not_null())
     if sup.height > 10:
