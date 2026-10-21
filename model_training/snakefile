@@ -61,6 +61,10 @@ PATHS_FINAL       = MT_PATHS["final"]
 
 FILTERED_SAMPLES = resolve_env_path(PATHS_SHARED_METADATA["fully_wrangled"], ENV_ROOT)
 
+# gridded-label experiments
+CFG_GRIDDED = MT_CFG["gridded"]
+PATHS_GRIDDED = MT_PATHS["gridded"]
+
 # species-level temperature (OGT) models
 CFG_OGT          = MT_CFG["ogt"]
 PATHS_OGT        = MT_PATHS["ogt"]
@@ -197,6 +201,12 @@ rule all:
             PATHS_VIZ["pca_image"],
             zip_wildcards_dict,
             {'target': TARGETS}),
+        # gridded-label experiments
+        # -------------------------
+        partial_zip_expand(
+            PATHS_GRIDDED["metrics"],
+            zip_wildcards_dict,
+            {'target': [t for t in TARGETS if t in CFG_GRIDDED["targets"]], 'model': MODEL_NAMES}) if CFG_GRIDDED["enabled"] else [],
         # species-level temperature models
         # --------------------------------
         expand(PATHS_OGT["evaluation_metrics"], ogt_features=list(OGT_SETS), ogt_target=OGT_TARGETS),
@@ -542,3 +552,28 @@ rule ogt_predict:
         env("ogt")
     script:
         "scripts/ogt/predict.py"
+
+
+# gridded (climatology / model) labels as extra training data, evaluated on measured test samples
+# ---------------------------------------------------------------------------------------------
+rule gridded_experiment:
+    input:
+        train       = PATHS_SEL["train"],
+        test        = PATHS_SEL["test"],
+        hyperparams = PATHS_GRID["hyperparams"],
+        features    = with_feature_root(PATHS_SEL["input"], FEATURES_ROOT),
+        metadata    = FILTERED_SAMPLES,
+    output:
+        metrics     = PATHS_GRIDDED["metrics"],
+        predictions = PATHS_GRIDDED["predictions"],
+    params:
+        cfg = CFG_GRIDDED
+    threads: CFG_RULE_RESOURCES["gridded"]["threads"]
+    retries: CFG_RULE_RESOURCES["gridded"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["gridded"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("train")
+    script:
+        "scripts/gridded/experiment.py"

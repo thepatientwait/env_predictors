@@ -22,6 +22,7 @@ data_wrangling:
 
     globdb:
       labels: "data/globdb/globdb_labels.csv"
+      species_map: "data/globdb/globdb_species_map.csv"
       taxonomy: "/work/microbiome/db/globdb/226/globdb_r226_taxonomy.tsv.gz"
       cds_fna: "globdb_r226_cds_fna/*/{globdb_acc}.fna"
       genome_fna: "data/globdb_r226_genome_fasta_splits/**/{globdb_acc}.fa.gz"

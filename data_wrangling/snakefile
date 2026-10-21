@@ -96,6 +96,7 @@ OXY                         = SRA_PARSED_BASE / Path(PATHS_SRA["oxy"]).name
 # ------
 GLOBDB_LABELS               = local_path(PATHS_GLOBDB["labels"])
 GLOBDB_TAXONOMY             = local_path(PATHS_GLOBDB["taxonomy"])
+GLOBDB_SPECIES_MAP          = local_path(PATHS_GLOBDB["species_map"])
 GLOBDB_CDS_FNA              = str(GLOBDB_BASE / PATHS_GLOBDB["cds_fna"])
 GLOBDB_GENOME_FNA           = str(GLOBDB_BASE / PATHS_GLOBDB["genome_fna"])
 GLOBDB_CDS_FAA              = str(GLOBDB_BASE / PATHS_GLOBDB["cds_faa"])
@@ -352,6 +353,18 @@ rule ecological_samples:
         "scripts/ecological_samples.py"
 
 
+rule globdb_species_map:
+    input:
+        taxonomy = GLOBDB_TAXONOMY
+    output:
+        species_map = GLOBDB_SPECIES_MAP
+    threads: 1
+    conda:
+        env("tabular")
+    script:
+        "scripts/globdb_species_map.py"
+
+
 rule all_samples:
     input:
         filtered_samples        = ECOLOGICAL_SAMPLES,
@@ -582,7 +595,8 @@ rule kegg_features:
 rule sample_wise_features:
     input:
         relabund                = FILTERED_RELABUND_SPP,
-        tax_acc_map             = GLOBDB_LABELS,
+        # 'labels' = legacy globdb_labels.csv (links ~30% of species strings); 'species_map' = full link
+        tax_acc_map             = GLOBDB_SPECIES_MAP if DW_CFG['species_features']['taxonomy_map'] == 'species_map' else GLOBDB_LABELS,
         species_wise_features   = lambda wildcards: FULL_SPECIES_FEATURE_MAP[wildcards.feature_type]
     params:
         aggregation_method      = lambda wildcards: [wildcards.agg],

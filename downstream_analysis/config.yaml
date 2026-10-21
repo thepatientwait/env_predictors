@@ -5,6 +5,8 @@ downstream_analysis:
     targets: null
     group_factors: null
     feature_sets: null
+    # include the gridded-label experiments (needs model_training/results/gridded/*)
+    gridded: false
     models:
       - rf
     # feature types whose sub_type is a taxonomic rank rather than <aggregate>~<weight>

@@ -92,6 +92,9 @@ UP_CV_RESULTS = _upstream("predictions", COMBOS, "grid_search")
 UP_TEST_METRICS = _upstream("test_metrics", COMBOS, "final")
 UP_LOGO_METRICS = _upstream("metrics", LOGO_COMBOS, "logo")
 UP_LOGO_PRED = _upstream("predictions", LOGO_COMBOS, "logo")
+GRIDDED_ON = bool(DS_CFG["workflow"].get("gridded", False))
+GRIDDED_COMBOS = [c for c in COMBOS if c["target"] in MT_CFG["gridded"]["targets"]] if GRIDDED_ON else []
+UP_GRIDDED = _upstream("metrics", GRIDDED_COMBOS, "gridded") if GRIDDED_ON else []
 UP_TRAIN = _upstream("train", COMBOS, "selected_features")
 UP_TEST_SEL = _upstream("test", COMBOS, "selected_features")
 UP_METADATA = resolve_env_path(SHARED_MT["metadata"]["fully_wrangled"], ENV_ROOT).as_posix()
@@ -116,9 +119,12 @@ wildcard_constraints:
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor", "conformal"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
+if GRIDDED_ON:
+    FIGURES.append("gridded_experiments")
+    PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
 PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps"]
-PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend"]
+PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
 
@@ -638,6 +644,26 @@ rule table_prediction_summary:
         "scripts/table_prediction_summary.py"
 
 
+rule table_gridded_agreement:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        table_files("gridded_agreement")
+    params:
+        targets = TARGETS, stem = f"{PUB_TABLE_DIR}/gridded_agreement",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_gridded_agreement.py"
+
+
 rule table_latitude_stats:
     input:
         top_models  = OUT["top_models_csv"],
@@ -678,6 +704,44 @@ rule table_temporal_trend:
         "scripts/table_temporal_trend.py"
 
 
+# gridded-label experiments (model_training/results/gridded)
+# ---------------------------------------------------------
+rule collect_gridded:
+    input:
+        metrics = UP_GRIDDED,
+    output:
+        experiments = OUT["gridded_csv"]
+    params:
+        combos = GRIDDED_COMBOS, taxonomic = TAXONOMIC_TYPES,
+    threads: 1
+    retries: rule_resources("collect_test_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
+        runtime = rule_resources("collect_test_metrics")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/collect_gridded.py"
+
+
+rule fig_gridded_experiments:
+    input:
+        experiments = OUT["gridded_csv"]
+    output:
+        fig_out("gridded_experiments")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_gridded_experiments.py"
+
+
 # publication tables (CSV + LaTeX booktabs)
 # -----------------------------------------
 rule publication_tables:
@@ -689,6 +753,7 @@ rule publication_tables:
         logo_metrics  = OUT["logo_metrics_csv"],
         conformal     = OUT["conformal_csv"],
         metadata      = UP_METADATA,
+        **({"gridded": OUT["gridded_csv"]} if GRIDDED_ON else {}),
     output:
         [f for n in PUB_TABLES for f in table_files(n)]
     params:

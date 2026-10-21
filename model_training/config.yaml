@@ -47,8 +47,15 @@ model_training:
       nucleotide: [nucleotide]
       genome_spot_nucleotide: [genome_spot, nucleotide]
     n_estimators: 300
-    max_features: 1.0
+    max_features: 0.33   # ~p/3 (Breiman); much faster than all features
     cv_folds: 10
+    seed: 42
+
+  # does training on gridded (climatology / model) labels help predict measured values? (scripts/gridded)
+  gridded:
+    enabled: true
+    targets: [ph, oxy, temp]
+    max_gridded_train: 8000     # subsample the gridded pool (seeded); RF cost grows with n
     seed: 42
 
   resources:
@@ -59,6 +66,10 @@ model_training:
     max_logo_threads: 20
 
   rule_resources:
+    gridded:
+      threads: 8
+      mem_mb: 40000
+      retries: 3
     ogt:
       threads: 8
       mem_mb: 32000

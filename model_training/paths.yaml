@@ -66,3 +66,7 @@ model_training:
       evaluation_predictions: "results/ogt/evaluation/{ogt_features}~{ogt_target}_predictions.csv"
       evaluation_metrics: "results/ogt/evaluation/{ogt_features}~{ogt_target}_metrics.csv"
       predictions: "results/ogt/predictions/{ogt_features}.csv"
+
+    gridded:
+      metrics: "results/gridded/{feature_type}/{sub_type}~{target}~{model}_metrics.csv"
+      predictions: "results/gridded/{feature_type}/{sub_type}~{target}~{model}_predictions.csv"
