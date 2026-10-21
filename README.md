@@ -16,15 +16,33 @@ features. Features are built from Sandpiper + GTDB/GlobDB annotations.
 | `paths.shared.yaml` | Shared path configuration. |
 
 Each pipeline directory carries its own `README.md`, `config.yaml`, `paths.yaml`,
-`environment.yml` and `snakefile`.
+`pixi.toml` and `snakefile`.
 
-## Running
+## Environments and running
 
-From inside a pipeline directory:
+Each pipeline directory has a `pixi.toml` (and, once solved, a committed `pixi.lock`). The
+`default` environment is the Snakemake driver; every group of similar rules has its own
+environment (`[feature.*]` tables, and `env("<name>")` in the snakefile). Snakemake 9 has no
+native pixi support, but its `conda:` directive accepts an existing environment directory, so
+rules point straight at `.pixi/envs/<name>`.
+
+One-off setup per pipeline directory (needs network):
 
 ```bash
-snakemake -j 20 --use-conda
+pixi install --all          # solves, writes pixi.lock, creates .pixi/envs/*
 ```
+
+Run from inside a pipeline directory (`profiles/default/` turns on `--use-conda`):
+
+```bash
+pixi run --frozen snakemake -c8
+# alias for ~/.alias:  alias snk='pixi run --frozen snakemake'
+```
+
+Notes: conda must be reachable, because Snakemake activates rule environments with conda's
+`activate` (`pixi.toml` prepends `/mnt/weka/pkg/cmr/sw/conda/condabin` to `PATH`). If pixi keeps
+environments elsewhere (`detached-environments`), pass `--config pixi_envs_dir=/path/to/envs`.
+Lockfiles are marked as generated in `.gitattributes` and collapse in diffs.
 
 Configuration lives in `config.yaml` / `paths.yaml` (and `file_paths.yaml` for
 `model_training`). Test fixtures are wired up via `test_config.json` and

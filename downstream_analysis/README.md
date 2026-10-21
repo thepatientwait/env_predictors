@@ -50,9 +50,9 @@ Figures use `styles/publication.mplstyle` (85 mm / 180 mm column widths, Okabe-I
 
 ```bash
 cd downstream_analysis
-snakemake -n                 # dry run
-snakemake -c4                # everything
-snakemake -c4 figures        # or: tables
+snk -n                 # dry run   (snk = pixi run --frozen snakemake, see top-level README)
+snk -c4                # everything
+snk -c4 figures        # or: tables
 ```
 
 ## Maps

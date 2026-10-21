@@ -26,6 +26,7 @@ sys.path.insert(0, str(ENV_ROOT))
 from helpers import (
     create_housekeeping_dirs,
     discover_feature_sets,
+    pixi_env,
     resolve_env_path,
     resolve_local_path,
 )
@@ -142,6 +143,12 @@ HOUSEKEEPING_DIRS = create_housekeeping_dirs(
 print(f"Feature sets: {FEATURE_SETS}; targets: {TARGETS}; models: {MODELS}")
 
 
+# one pixi environment per group of similar rules (see pixi.toml); override the
+# location with `--config pixi_envs_dir=/path` if pixi uses detached environments
+def env(name):
+    return pixi_env(LOCAL_ROOT, name, config.get("pixi_envs_dir"))
+
+
 def rule_resources(name):
     return dict(
         retries=CFG_RULE_RESOURCES[name]["retries"],
@@ -198,6 +205,8 @@ rule inventory:
     resources:
         mem_mb  = rule_resources("inventory")["mem_mb"],
         runtime = rule_resources("inventory")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/inventory.py"
 
@@ -219,6 +228,8 @@ rule collect_test_metrics:
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/collect_test_metrics.py"
 
@@ -238,6 +249,8 @@ rule collect_logo_metrics:
     resources:
         mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
         runtime = rule_resources("collect_logo_metrics")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/collect_logo_metrics.py"
 
@@ -257,6 +270,8 @@ rule score_models:
     resources:
         mem_mb  = rule_resources("score_models")["mem_mb"],
         runtime = rule_resources("score_models")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/score_models.py"
 
@@ -275,6 +290,8 @@ checkpoint select_models:
     resources:
         mem_mb  = rule_resources("select_models")["mem_mb"],
         runtime = rule_resources("select_models")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/select_models.py"
 
@@ -295,6 +312,8 @@ rule fig_model_selection:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_model_selection.py"
 
@@ -312,6 +331,8 @@ rule fig_hexbin_top_models:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_hexbin_top_models.py"
 
@@ -330,6 +351,8 @@ rule fig_hexbin_all_models:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_hexbin_all_models.py"
 
@@ -346,6 +369,8 @@ rule fig_label_distributions:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_label_distributions.py"
 
@@ -364,6 +389,8 @@ rule fig_logo_by_factor:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_logo_by_factor.py"
 
@@ -391,6 +418,8 @@ rule predict_unlabelled:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["predict_unlabelled"]["mem_multiplier"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    conda:
+        env("predict")
     script:
         "scripts/predict_unlabelled.py"
 
@@ -411,6 +440,8 @@ rule fig_prediction_distributions:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_prediction_distributions.py"
 
@@ -431,6 +462,8 @@ rule fig_latitude_relationship:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_latitude_relationship.py"
 
@@ -450,6 +483,8 @@ rule fig_prediction_maps:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_prediction_maps.py"
 
@@ -470,6 +505,8 @@ rule fig_temporal_trend:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
     script:
         "scripts/fig_temporal_trend.py"
 
@@ -493,6 +530,8 @@ rule publication_tables:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/make_tables.py"
 
@@ -517,5 +556,7 @@ rule run_manifest:
     resources:
         mem_mb  = rule_resources("manifest")["mem_mb"],
         runtime = rule_resources("manifest")["runtime"],
+    conda:
+        env("tables")
     script:
         "scripts/write_manifest.py"

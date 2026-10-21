@@ -73,3 +73,6 @@ venv/
 
 # Generated batch configs (contain absolute machine paths)
 **/test_subworkflow_config.json
+
+# pixi environments (pixi.lock stays tracked)
+**/.pixi/

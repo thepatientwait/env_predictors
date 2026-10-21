@@ -1,0 +1,4 @@
+# picked up automatically when snakemake is run from this directory
+software-deployment-method: conda
+conda-frontend: conda
+rerun-triggers: [mtime]

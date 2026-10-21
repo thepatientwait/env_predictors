@@ -1,0 +1,51 @@
+[workspace]
+name = "env-predictors-downstream-analysis"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+# Snakemake (9.x) has no native pixi support, but its `conda:` directive accepts the path
+# of an existing environment directory. Each rule group below gets its own environment at
+# .pixi/envs/<name>; rules reference them via `env("<name>")` in the snakefile.
+#
+#   pixi install --all      # create/update every environment (needs network)
+#   pixi run snakemake -c8  # run the workflow (driver = default env)
+
+[dependencies]            # default env: the snakemake driver (also parses the snakefile)
+python = "3.12.*"
+snakemake = ">=9.0"
+snakemake-executor-plugin-cluster-generic = "*"
+polars = "*"
+pyyaml = "*"
+
+[activation]
+# snakemake activates rule environments through conda's `activate`
+env = { PATH = "/mnt/weka/pkg/cmr/sw/conda/condabin:$PATH" }
+
+[feature.tables.dependencies]
+python = "3.12.*"
+polars = "*"
+numpy = "*"
+scipy = "*"
+pyyaml = "*"
+git = "*"
+
+[feature.plots.dependencies]
+python = "3.12.*"
+polars = "*"
+numpy = "*"
+scipy = "*"
+matplotlib = "*"
+pyproj = "*"
+pyyaml = "*"
+
+[feature.predict.dependencies]
+python = "3.12.*"
+polars = "*"
+numpy = "*"
+scikit-learn = "1.7.*"   # the model pickles were written with 1.7.x
+
+[environments]
+default = { solve-group = "all" }
+tables  = { features = ["tables"],  no-default-feature = true }
+plots   = { features = ["plots"],   no-default-feature = true }
+predict = { features = ["predict"], no-default-feature = true }

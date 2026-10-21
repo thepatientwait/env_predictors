@@ -1,0 +1,3 @@
+# lockfiles are machine-generated: collapse in diffs and never merge textually
+pixi.lock -diff linguist-generated=true merge=binary
+**/pixi.lock -diff linguist-generated=true merge=binary

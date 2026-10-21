@@ -149,3 +149,15 @@ def discover_feature_sets(features_root, selection="all"):
     if missing:
         raise ValueError(f"feature_sets not found under {features_root}: {missing}")
     return sorted(wanted)
+
+
+def pixi_env(workflow_dir, name, envs_dir=None):
+    """Absolute path of pixi environment `name` for use in a rule's `conda:` directive.
+
+    Snakemake treats a directory path as an existing conda prefix and activates it
+    without creating or modifying it. Pixi environments are valid conda prefixes.
+    `envs_dir` overrides the default `<workflow_dir>/.pixi/envs` (e.g. when pixi's
+    `detached-environments` is set).
+    """
+    base = Path(envs_dir) if envs_dir else Path(workflow_dir) / ".pixi" / "envs"
+    return (base / name).resolve().as_posix()
