@@ -88,6 +88,22 @@ and width at the headline level. Interval width is also a second, more honest ra
 R2. Not implemented yet: locally-weighted intervals (width scaled by the forest's tree spread) and
 covariate-shift-weighted calibration for the unlabelled-sample predictions.
 
+## More analyses
+
+- **Validation ladder** (`validation_ladder`): R2 under random CV -> grouped test split -> LOGO per factor, with
+  metadata-only baselines (`baselines`: mean, domain/organism means, random forest on lat/lon/depth). Oxygen
+  shows why: a geography-only forest reaches R2 ~0.37 on the grouped test split but ~0 under leave-one-bioproject-out.
+- **Error analysis** (`error_analysis`): leave-one-bioproject-out residuals vs domain, latitude, depth, year.
+- **Gridded labels** (`gridded_experiments`, `gridded_agreement`; needs `workflow.gridded: true` and
+  `model_training/results/gridded/*`): effect of training on climatology/model labels, and how well those labels
+  agree with measurements.
+- **Niche analysis** (`workflow.niche: true`; needs the OGT outputs of `model_training`): `realised_niche` compares where
+  each species is found (abundance-weighted sample temperatures from the taxonomic temperature model, which does not use
+  genome features and is therefore not circular with the genome-based growth range) with its predicted Tmin/Topt/Tmax.
+  Disagreement is judged against species with *measured* optima (calibration offset) plus genome-model error.
+  `loso_niche` removes each species from its own samples and re-predicts; for species in selected genera the median
+  niche shift is ~0.01 degC (90th percentile ~0.2 degC), so the niches are not artefacts of self-prediction.
+
 ## Caveats for interpreting the prediction figures
 
 - Predictions for unlabelled samples are extrapolations: they are shrunk towards the training
