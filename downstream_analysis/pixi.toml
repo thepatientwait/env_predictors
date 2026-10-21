@@ -42,6 +42,8 @@ pyyaml = "*"
 python = "3.12.*"
 polars = "*"
 numpy = "*"
+scipy = "*"
+pyyaml = "*"
 scikit-learn = "1.7.*"   # the model pickles were written with 1.7.x
 
 [environments]
