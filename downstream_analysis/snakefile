@@ -103,7 +103,7 @@ FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor"]
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -433,6 +433,25 @@ rule fig_latitude_relationship:
         runtime = rule_resources("figures")["runtime"],
     script:
         "scripts/fig_latitude_relationship.py"
+
+
+rule fig_prediction_maps:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+        land        = "assets/natural_earth/ne_110m_land.shp",
+    output:
+        fig_files("prediction_maps"),
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_prediction_maps.py"
 
 
 rule fig_temporal_trend:

@@ -7,7 +7,7 @@ and only reads its outputs; nothing here trains a model.
 
 | Endpoint | Path |
 | --- | --- |
-| Figures (PDF, SVG, PNG) | `results/figures/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, prediction_distributions, latitude_relationship, temporal_trend}.*` |
+| Figures (PDF, SVG, PNG) | `results/figures/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, prediction_distributions, latitude_relationship, temporal_trend, prediction_maps}.*` |
 | Publication tables (CSV + LaTeX booktabs) | `results/tables/publication/{model_performance, model_ranking, dataset_summary, logo_by_factor, prediction_summary, latitude_stats, temporal_trend}.{csv,tex}` |
 | Predictions for unlabelled samples | `results/predictions/<feature_type>/<sub_type>~<target>~<model>.csv` (`acc, value, real_or_pred`) |
 | Analysis tables | `results/tables/{inventory, test_metrics, logo_metrics, model_scores, best_strategy, top_models}.csv` |
@@ -55,6 +55,11 @@ snakemake -c4                # everything
 snakemake -c4 figures        # or: tables
 ```
 
+## Maps
+
+Maps use `scripts/common/maps.py` (pyproj Robinson projection and the vendored Natural Earth 110m land
+layer in `assets/natural_earth/`, public domain), so they need neither cartopy nor network access.
+
 ## Caveats for interpreting the prediction figures
 
 - Predictions for unlabelled samples are extrapolations: they are shrunk towards the training
@@ -66,7 +71,7 @@ snakemake -c4 figures        # or: tables
 
 ## Not yet ported
 
-- Maps of predictions (needs `cartopy`, not installed in the current environment).
+- XX
 - Discussion material: feature-importance panels, per-feature maps and correlations.
 - OGT vs sample temperature (needs `data_wrangling` to produce `ogt_preds.csv`).
 - Supplementary comparison across all aggregate x weight combinations (needs the full grid trained).
