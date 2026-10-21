@@ -28,6 +28,7 @@ sys.path.insert(0, str(ENV_ROOT))
 from helpers import (
     create_housekeeping_dirs,
     discover_feature_sets,
+    pixi_env,
     resolve_env_path,
     resolve_local_path,
     with_feature_root,
@@ -109,6 +110,10 @@ GROUP_FACTORS    = CFG_WORKFLOW["group_factors"]
 # ---------------
 MPL_STYLE        = CFG_VIS["default_style"]
 
+# one pixi environment per group of similar rules (see pixi.toml)
+def env(name):
+    return pixi_env(LOCAL_ROOT, name, config.get("pixi_envs_dir"))
+
 #########
 # rules #
 #########
@@ -188,6 +193,8 @@ rule feature_selection:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["feature_selection"]["mem_multiplier"], TOTAL_ATTEMPTS),
         runtime = get_runtime(CFG_RULE_RESOURCES["feature_selection"]["runtime"], TOTAL_ATTEMPTS)
+    conda:
+        env("selection")
     script:
         'scripts/training/feature_selection.py'
 
@@ -211,6 +218,8 @@ rule cv_grid_search:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("train")
     script:
         'scripts/training/cv_grid_search.py'
 
@@ -239,6 +248,8 @@ rule logo:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("train")
     script:
         'scripts/training/logo.py'
 
@@ -264,20 +275,10 @@ rule logo_aggregate:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    run:
-        output_type = wildcards.aggregate_kind
-        files       = list(input.files)
-        output_file = str(output.aggregated)
-
-        if 'metrics' in output_type:
-            sort_col = 'r2'
-        else:
-            sort_col = 'importance'
-
-        (pl
-        .scan_csv(files, infer_schema_length=None)
-        .sort(sort_col, descending=True)
-        .sink_csv(output_file))
+    conda:
+        env("train")
+    script:
+        'scripts/training/logo_aggregate.py'
 
 
 # ensemble methods
@@ -296,6 +297,8 @@ rule ensemble_average:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("train")
     script:
         'scripts/training/ensemble_average.py'
 
@@ -316,6 +319,8 @@ rule ensemble_features:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
+    conda:
+        env("train")
     script:
         'scripts/training/ensemble_features.py'
 
@@ -331,6 +336,8 @@ rule ensemble_cv_grid_search:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("train")
     script:
         'scripts/training/cv_grid_search.py'
 
@@ -355,6 +362,8 @@ rule visualisation:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("plots")
     script:
         'scripts/analysis/visualisation.py'
 
@@ -372,6 +381,8 @@ rule visualisation_logo:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logo"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("plots")
     script:
         'scripts/analysis/visualisation_logo.py'
 
@@ -390,6 +401,8 @@ rule visualisation_logi:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logi"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("plots")
     script:
         'scripts/analysis/visualisation_logi.py'
 
@@ -410,6 +423,8 @@ rule pca_plot:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["pca_plot"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("plots")
     script:
         'scripts/analysis/pca_plot.py'
 
@@ -428,5 +443,7 @@ rule importances:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["importances"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("plots")
     script:
         'scripts/analysis/feature_importance.py'
