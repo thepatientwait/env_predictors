@@ -145,8 +145,19 @@ print(f"Feature sets: {FEATURE_SETS}; targets: {TARGETS}; models: {MODELS}")
 
 # one pixi environment per group of similar rules (see pixi.toml); override the
 # location with `--config pixi_envs_dir=/path` if pixi uses detached environments
+PIXI_ENVS_USED = {}
+
+
 def env(name):
-    return pixi_env(LOCAL_ROOT, name, config.get("pixi_envs_dir"))
+    PIXI_ENVS_USED[name] = pixi_env(LOCAL_ROOT, name, config.get("pixi_envs_dir"), check=False)
+    return PIXI_ENVS_USED[name]
+
+
+onstart:
+    # a missing env directory would otherwise be mistaken for an env *name* by snakemake
+    if not workflow.dryrun:
+        for _name in PIXI_ENVS_USED:
+            pixi_env(LOCAL_ROOT, _name, config.get("pixi_envs_dir"))
 
 
 def rule_resources(name):

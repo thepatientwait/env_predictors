@@ -9,7 +9,7 @@ from helpers import pixi_env
 
 
 def env(name):
-    return pixi_env(_DW_ROOT, name, config.get("pixi_envs_dir"))
+    return pixi_env(_DW_ROOT, name, config.get("pixi_envs_dir"), check=False)
 
 
 # Get parameters from main workflow
