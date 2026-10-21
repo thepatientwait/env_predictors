@@ -9,7 +9,7 @@ features. Features are built from Sandpiper + GTDB/GlobDB annotations.
 | Directory | Purpose |
 | --- | --- |
 | `data_wrangling/` | Phase 1 — filter ecological metagenome samples and build representative feature sets (Sandpiper + GTDB/GlobDB). Rules: `ecological_samples`, `all_samples`, `ecoregions`, `ocean/land_annotations`, `kegg_features`, `sample_wise_features`, `taxonomic_features`, `split_data`. |
-| `model_training/` | Phase 2 — feature selection, (LOGO) cross-validated grid search, ensembling, importances, final model validation and comparison figures. |
+| `model_training/` | Phase 2 — feature selection, (LOGO) cross-validated grid search, ensembling, importances, PCA/diagnostic figures. Final results, model comparison and publication figures live in `downstream_analysis/`. |
 | `downstream_analysis/` | Phase 3 — validate phase-2 outputs, build canonical summary tables/figures, write a provenance manifest with checksums. See `downstream_analysis/README.md`. |
 | `melbourne/` | Standalone exploratory analysis of optimal growth temperature vs environmental temperature. |
 | `helpers.py` | Shared helpers used across the pipelines. |

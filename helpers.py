@@ -124,3 +124,28 @@ def create_housekeeping_dirs(
         dir_path.mkdir(parents=True, exist_ok=True)
 
     return dirs
+
+
+def discover_feature_sets(features_root, selection="all"):
+    """Return a deterministic, sorted list of (feature_type, sub_type) tuples.
+
+    selection:
+      "all"            every <features_root>/<feature_type>/<sub_type>.csv
+      {type: sub|[..]} only the listed sub-types of the listed feature types
+    Missing files raise, so a typo in the config fails at parse time.
+    """
+    features_root = Path(features_root)
+    found = sorted(
+        (path.parent.name, path.stem) for path in features_root.glob("*/*.csv")
+    )
+    if selection in (None, "all"):
+        return found
+
+    wanted = []
+    for feature_type, subs in selection.items():
+        for sub_type in [subs] if isinstance(subs, str) else list(subs):
+            wanted.append((feature_type, sub_type))
+    missing = [w for w in wanted if w not in set(found)]
+    if missing:
+        raise ValueError(f"feature_sets not found under {features_root}: {missing}")
+    return sorted(wanted)

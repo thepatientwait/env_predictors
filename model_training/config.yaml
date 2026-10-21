@@ -4,6 +4,14 @@ model_training:
       - ph
       # - temp
       - oxy
+    # which feature sets (sub-types) enter the workflow: "all" discovers every
+    # <feature_type>/<sub_type>.csv; a mapping pins specific sub-types per type.
+    feature_sets:
+      eggnog: geometric_mean~abundance
+      genome_spot: arithmetic_mean~sqrt_abundance
+      kegg: geometric_mean~abundance
+      nucleotide: geometric_mean~abundance
+      rank_relabund: genus
     group_factors:
       - domain
       # - realm
@@ -73,21 +81,6 @@ model_training:
     importances:
       mem_mb: 1000
       retries: 3
-    final_model_validation:
-      retries: 3
-      runtime: "2h"
-    final_results_aggregation:
-      retries: 3
-      runtime: "4h"
-      mem_divisor: 2
-    final_model_comparison_data:
-      retries: 3
-      runtime: "4h"
-      mem_divisor: 2
-    final_model_comparisons:
-      retries: 3
-      runtime: "4h"
-      mem_divisor: 2
 
   aggregation:
     logo_aggregate_kinds:
