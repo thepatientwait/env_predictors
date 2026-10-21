@@ -1,0 +1,73 @@
+[workspace]
+name = "env-predictors-data-wrangling"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+# Snakemake (9.x) has no native pixi support, but its `conda:` directive accepts the path
+# of an existing environment directory. Each rule group below gets its own environment at
+# .pixi/envs/<name>; rules reference them via `env("<name>")` in the snakefile
+# (and in workflows/species_features.smk).
+#
+#   pixi install --all      # create/update every environment (needs network)
+#   pixi run snakemake -c8  # run the workflow (driver = default env)
+
+[dependencies]            # default env: the snakemake driver (also parses the snakefile)
+python = "3.12.*"
+snakemake = ">=9.0"
+snakemake-executor-plugin-cluster-generic = "*"
+polars = "*"
+numpy = "*"
+pyyaml = "*"
+
+[activation]
+env = { PATH = "/mnt/weka/pkg/cmr/sw/conda/condabin:$PATH" }
+
+# sample filtering, feature tables, train/test split
+[feature.tabular.dependencies]
+python = "3.12.*"
+polars = "*"
+numpy = "*"
+pandas = "*"
+scikit-learn = "*"
+tqdm = "*"
+
+# ecoregion assignment (downloads a shapefile)
+[feature.geo.dependencies]
+python = "3.12.*"
+polars = "*"
+pandas = "*"
+geopandas = "*"
+requests = "*"
+
+# ocean / land annotations from climatologies and ERA5-Land (replaces envs/annotation.yaml)
+[feature.annotation.dependencies]
+python = "3.12.*"
+polars = "*"
+numpy = "*"
+joblib = "*"
+tqdm = "*"
+netcdf4 = "*"
+rasterio = "*"
+[feature.annotation.pypi-dependencies]
+cdsapi = "*"
+
+# per-genome features: shells out to tRNAscan-SE and barrnap; genome_spot/ is vendored in this repo
+[feature.genomes.dependencies]
+python = "3.12.*"
+polars = "*"
+numpy = "*"
+pandas = "*"
+joblib = "*"
+tqdm = "*"
+biopython = "*"
+trnascan-se = "*"
+barrnap = "*"
+scikit-learn = "*"
+requests = "*"
+
+[environments]
+default    = { solve-group = "all" }
+tabular    = { features = ["tabular"],    no-default-feature = true }
+geo        = { features = ["geo"],        no-default-feature = true }
+annotation = { features = ["annotation"], no-default-feature = true }
+genomes    = { features = ["genomes"],    no-default-feature = true }

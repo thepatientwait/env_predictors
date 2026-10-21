@@ -1,6 +1,16 @@
 # workflows/species_features.smk
+import sys
 import polars as pl
 from pathlib import Path
+
+_DW_ROOT = Path(workflow.basedir).resolve().parent
+sys.path.insert(0, str(_DW_ROOT.parent))
+from helpers import pixi_env
+
+
+def env(name):
+    return pixi_env(_DW_ROOT, name, config.get("pixi_envs_dir"))
+
 
 # Get parameters from main workflow
 BATCH_ID = config['batch_id']
@@ -90,6 +100,8 @@ rule species_nucleotide_features:
     threads: 4
     retries: 3
     group: "nucleotide_features"
+    conda:
+        env("genomes")
     script:
         "../scripts/species_nucleotide_features.py"
 
@@ -107,6 +119,8 @@ rule genome_spot_features:
     threads: 1
     retries: 3
     group: "genome_spot_features"
+    conda:
+        env("genomes")
     script:
         "../scripts/genome_spot_features.py"
 
@@ -123,27 +137,7 @@ rule concat_batch_features:
         batch_output = OUTPUT_DIR / '{feature_type}' / f'batch_{BATCH_ID}.csv'
     wildcard_constraints:
         feature_type="nucleotide|genome_spot"
-    run:
-        import polars as pl
-        import os
-
-        dfs = []
-        for file in input.species_files:
-            if os.path.exists(file) and os.path.getsize(file) > 0:
-                try:
-                    df = pl.read_csv(file)
-                    if not df.is_empty():
-                        # Cast all numeric columns to Float64 to ensure consistency
-                        for col in df.columns:
-                            if df[col].dtype in [pl.Int8, pl.Int16, pl.Int32, pl.Int64]:
-                                df = df.with_columns(pl.col(col).cast(pl.Float64))
-                        dfs.append(df)
-                except Exception as e:
-                    print(f"Error reading {file}: {e}")
-
-        if dfs:
-            combined_df = pl.concat(dfs, how="diagonal")
-            combined_df.write_csv(output.batch_output)
-        else:
-            # Create empty file if no data
-            pl.DataFrame().write_csv(output.batch_output)
+    conda:
+        env("genomes")
+    script:
+        "../scripts/concat_batch_features.py"

@@ -27,8 +27,13 @@ ENV_ROOT = LOCAL_ROOT.parent
 sys.path.insert(0, str(LOCAL_ROOT))
 sys.path.insert(0, str(ENV_ROOT))
 
-from helpers import create_housekeeping_dirs, resolve_env_path, resolve_local_path
+from helpers import create_housekeeping_dirs, pixi_env, resolve_env_path, resolve_local_path
 from workflow_helpers import create_batches, create_file_mapping, get_domain_map, get_mem_mb, get_runtime
+
+# one pixi environment per group of similar rules (see pixi.toml)
+def env(name):
+    return pixi_env(LOCAL_ROOT, name, config.get("pixi_envs_dir"))
+
 
 PATHS_SHARED = config["shared"]["paths"]
 DW_CFG       = config["data_wrangling"]
@@ -319,6 +324,8 @@ rule ecological_samples:
         filtered_samples        = ECOLOGICAL_SAMPLES,
         filtered_relabund       = FILTERED_RELABUND,
         filtered_relabund_spp   = FILTERED_RELABUND_SPP,
+    conda:
+        env("tabular")
     script:
         "scripts/ecological_samples.py"
 
@@ -355,6 +362,8 @@ rule ecoregions:
     threads: 1
     output:
         output                  = OUTPUT_ECOREGIONS
+    conda:
+        env("geo")
     script:
         "scripts/ecoregions.py"
 
@@ -376,7 +385,7 @@ rule ocean_annotations:
     resources:
         mem_mb                  = 50000
     conda:
-        "envs/annotation.yaml"
+        env("annotation")
     script:
         "scripts/ocean_annotations.py"
 
@@ -388,9 +397,9 @@ rule land_annotations:
     output:
         output                  = OUTPUT_LAND
         # output                  = "test_annotations.csv"
-    conda:
-        "envs/annotation.yaml"
     threads: 10
+    conda:
+        env("annotation")
     script:
         "scripts/land_annotations.py"
 
@@ -575,6 +584,8 @@ rule kegg_features:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 2
     retries: TOTAL_ATTEMPTS
+    conda:
+        env("tabular")
     script:
         "scripts/kegg.py"
 
@@ -596,6 +607,8 @@ rule sample_wise_features:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    conda:
+        env("tabular")
     script:
         "scripts/sample_wise_features.py"
 
@@ -614,6 +627,8 @@ rule taxonomic_features:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    conda:
+        env("tabular")
     script:
         "scripts/taxonomic_features.py"
 
@@ -633,5 +648,7 @@ rule split_data:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    conda:
+        env("tabular")
     script:
         "scripts/split_data.py"
