@@ -6,7 +6,7 @@ downstream_analysis:
     group_factors: null
     feature_sets: null
     # include the gridded-label experiments (needs model_training/results/gridded/*)
-    gridded: false
+    gridded: true
     # species-level temperature (OGT) models from model_training
     ogt: true
     # realised-vs-fundamental temperature niche (needs model_training OGT outputs)
