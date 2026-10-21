@@ -102,6 +102,26 @@ STYLE = local_path(CFG_VIS["style"]).as_posix()
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor"]
+# figures / tables that need predictions for the selected top models (known only after select_models)
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend"]
+PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend"]
+PRED_PATTERN = OUT["predictions"]
+FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
+
+
+def top_prediction_files(wildcards=None):
+    """Prediction files of the top model per target; waits for select_models to finish."""
+    import polars as pl
+    top = pl.read_csv(checkpoints.select_models.get().output.top_models)
+    return [PRED_PATTERN.format(**row) for row in top.select("feature_type", "sub_type", "target", "model").iter_rows(named=True)]
+
+
+def pred_fig_files(wildcards=None):
+    return [f for n in PRED_FIGURES for f in fig_files(n)]
+
+
+def pred_table_files(wildcards=None):
+    return [f for n in PRED_TABLES for f in table_files(n)]
 
 
 def fig_files(name):
@@ -137,17 +157,21 @@ rule all:
     input:
         [f for n in FIGURES for f in fig_files(n)],
         [f for n in PUB_TABLES for f in table_files(n)],
+        pred_fig_files,
+        pred_table_files,
         OUT["run_manifest_json"],
 
 
 rule figures:
     input:
         [f for n in FIGURES for f in fig_files(n)],
+        pred_fig_files,
 
 
 rule tables:
     input:
         [f for n in PUB_TABLES for f in table_files(n)],
+        pred_table_files,
 
 
 # upstream validation + inventory
@@ -238,7 +262,7 @@ rule score_models:
 
 
 # best (aggregate, weight) per feature type, then the top model per target
-rule select_models:
+checkpoint select_models:
     input:
         scores        = OUT["model_scores_csv"]
     output:
@@ -344,6 +368,93 @@ rule fig_logo_by_factor:
         "scripts/fig_logo_by_factor.py"
 
 
+# predictions for unlabelled samples
+# ----------------------------------
+# Refit the selected model on all labelled samples and predict the rest. Only run for
+# the top model of each target (the checkpoint above decides which).
+rule predict_unlabelled:
+    input:
+        model    = mt_path(MT_PATHS["grid_search"]["pickle"]),
+        train    = mt_path(MT_PATHS["selected_features"]["train"]),
+        test     = mt_path(MT_PATHS["selected_features"]["test"]),
+        features = FEATURE_CSV_PATTERN,
+        metadata = UP_METADATA,
+    output:
+        predictions = PRED_PATTERN
+    wildcard_constraints:
+        feature_type = "[^/]+",
+        sub_type     = "[^/]+",
+        target       = "|".join(TARGETS),
+        model        = "|".join(MODELS),
+    threads: 8
+    retries: CFG_RULE_RESOURCES["predict_unlabelled"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["predict_unlabelled"]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    script:
+        "scripts/predict_unlabelled.py"
+
+
+rule fig_prediction_distributions:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        fig_files("prediction_distributions"),
+        table_files("prediction_summary"),
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        stem = f"{PUB_TABLE_DIR}/prediction_summary",
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_prediction_distributions.py"
+
+
+rule fig_latitude_relationship:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        fig_files("latitude_relationship"),
+        table_files("latitude_stats"),
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        stem = f"{PUB_TABLE_DIR}/latitude_stats", stats = CFG_STATS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_latitude_relationship.py"
+
+
+rule fig_temporal_trend:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        fig_files("temporal_trend"),
+        table_files("temporal_trend"),
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        stem = f"{PUB_TABLE_DIR}/temporal_trend", stats = CFG_STATS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_temporal_trend.py"
+
+
 # publication tables (CSV + LaTeX booktabs)
 # -----------------------------------------
 rule publication_tables:
@@ -370,9 +481,10 @@ rule publication_tables:
 # provenance: inputs, outputs, checksums, git commit
 rule run_manifest:
     input:
-        figures = [f for n in FIGURES for f in fig_files(n)],
-        tables  = [f for n in PUB_TABLES for f in table_files(n)],
+        figures = [f for n in FIGURES for f in fig_files(n)] + [f for n in PRED_FIGURES for f in fig_files(n)],
+        tables  = [f for n in PUB_TABLES + PRED_TABLES for f in table_files(n)],
         top_models = OUT["top_models_csv"],
+        predictions = top_prediction_files,
         upstream = UP_TEST_RESULTS + UP_TEST_METRICS + UP_LOGO_METRICS + [UP_METADATA],
     output:
         manifest = OUT["run_manifest_json"]

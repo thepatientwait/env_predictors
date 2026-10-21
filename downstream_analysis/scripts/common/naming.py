@@ -70,3 +70,6 @@ def strategy_label(aggregate, weight):
     if aggregate is None or weight is None:
         return ""
     return f"{aggregate.replace('_', ' ')}, {weight.replace('_', ' ')}"
+
+REAL_PRED_COLORS = {"Measured": "#0072B2", "Predicted": "#CC79A7"}
+SOURCE_NAMES = {"real": "Measured", "pred": "Predicted"}

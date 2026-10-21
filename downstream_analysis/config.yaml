@@ -40,6 +40,9 @@ downstream_analysis:
     double_column_mm: 180
     hexbin_gridsize: 40
     label_hist_bins: 20
+    # temporal trend: only years with at least this many samples and from min_year on
+    min_year: 2010
+    min_samples_per_year: 10
 
   resources:
     base_mem_mb: 4000
@@ -62,6 +65,9 @@ downstream_analysis:
     select_models:
       retries: 1
       mem_multiplier: 1
+    predict_unlabelled:
+      retries: 2
+      mem_multiplier: 6
     figures:
       retries: 2
       mem_multiplier: 1

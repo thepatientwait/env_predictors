@@ -39,3 +39,38 @@ def add_labels(df, taxonomic_types=("rank_relabund",)):
             lambda s: strategy_label(s["aggregate"], s["weight"]), return_dtype=pl.Utf8,
         ).alias("strategy"),
     )
+
+
+def load_top_predictions(top_models_csv, prediction_files, metadata_csv):
+    """Predictions of each target's top model joined to sample metadata.
+
+    `prediction_files` must be in the row order of `top_models_csv` (the snakefile
+    builds it that way). Columns: target, feature_type, sub_type, model, acc, value,
+    real_or_pred, domain (display names), latitude, longitude, depth_m, year.
+    """
+    from common.naming import DOMAIN_NAMES
+
+    top = pl.read_csv(top_models_csv)
+    if top.height != len(prediction_files):
+        raise ValueError(f"{top.height} top models but {len(prediction_files)} prediction files")
+    meta = pl.read_csv(metadata_csv, infer_schema_length=10000).select(
+        "acc", "domain", "latitude", "longitude", "depth_m", "year"
+    ).with_columns(pl.col("domain").replace_strict(DOMAIN_NAMES, default="Ambiguous"))
+    # a few samples carry impossible coordinates (e.g. latitude -620): treat as missing
+    bad = meta.filter((pl.col("latitude").abs() > 90) | (pl.col("longitude").abs() > 180)).height
+    if bad:
+        import logging
+        logging.getLogger("loaders").warning(f"{bad} samples with out-of-range coordinates set to null")
+    meta = meta.with_columns(
+        pl.when(pl.col("latitude").abs() > 90).then(None).otherwise(pl.col("latitude")).alias("latitude"),
+        pl.when(pl.col("longitude").abs() > 180).then(None).otherwise(pl.col("longitude")).alias("longitude"))
+    frames = []
+    for row, path in zip(top.iter_rows(named=True), prediction_files):
+        preds = pl.read_csv(path)
+        missing = {"acc", "value", "real_or_pred"} - set(preds.columns)
+        if missing:
+            raise ValueError(f"{path}: missing columns {sorted(missing)}")
+        frames.append(preds.with_columns(
+            pl.lit(row["target"]).alias("target"), pl.lit(row["feature_type"]).alias("feature_type"),
+            pl.lit(row["sub_type"]).alias("sub_type"), pl.lit(row["model"]).alias("model")))
+    return pl.concat(frames).join(meta, on="acc", how="left")

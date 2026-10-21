@@ -16,4 +16,5 @@ downstream_analysis:
       model_scores_csv: "results/tables/model_scores.csv"
       best_strategy_csv: "results/tables/best_strategy.csv"
       top_models_csv: "results/tables/top_models.csv"
+      predictions: "results/predictions/{feature_type}/{sub_type}~{target}~{model}.csv"
       run_manifest_json: "results/manifest/run_manifest.json"

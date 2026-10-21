@@ -7,8 +7,9 @@ and only reads its outputs; nothing here trains a model.
 
 | Endpoint | Path |
 | --- | --- |
-| Figures (PDF, SVG, PNG) | `results/figures/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor}.*` |
-| Publication tables (CSV + LaTeX booktabs) | `results/tables/publication/{model_performance, model_ranking, dataset_summary, logo_by_factor}.{csv,tex}` |
+| Figures (PDF, SVG, PNG) | `results/figures/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, prediction_distributions, latitude_relationship, temporal_trend}.*` |
+| Publication tables (CSV + LaTeX booktabs) | `results/tables/publication/{model_performance, model_ranking, dataset_summary, logo_by_factor, prediction_summary, latitude_stats, temporal_trend}.{csv,tex}` |
+| Predictions for unlabelled samples | `results/predictions/<feature_type>/<sub_type>~<target>~<model>.csv` (`acc, value, real_or_pred`) |
 | Analysis tables | `results/tables/{inventory, test_metrics, logo_metrics, model_scores, best_strategy, top_models}.csv` |
 | Provenance (git commit, config, SHA-256 of inputs and outputs) | `results/manifest/run_manifest.json` |
 
@@ -18,6 +19,8 @@ and only reads its outputs; nothing here trains a model.
 inventory ─┬─ collect_test_metrics ─┐
            └─ collect_logo_metrics ─┴─ score_models ─ select_models ─┬─ fig_* (5 figures)
                                                                      ├─ publication_tables
+                                                                     ├─ predict_unlabelled (top models only) ─ fig_prediction_distributions,
+                                                                     │                                          fig_latitude_relationship, fig_temporal_trend
                                                                      └─ run_manifest
 ```
 
@@ -27,6 +30,10 @@ inventory ─┬─ collect_test_metrics ─┐
 - `score_models`: combined score = mean(test R², mean LOGO R²). LOGO factors are averaged
   after the exclusions in `config.yaml` (`domain`; `organism` for oxygen, as in the old notebook).
   An optional feature-count penalty is off by default (`scoring.feature_penalty.enabled`).
+- `predict_unlabelled`: refits the selected model (same hyper-parameters) on all labelled
+  samples and predicts every unlabelled one, reading only the selected feature columns of the
+  multi-GB sample table. `select_models` is a checkpoint, so only the top model of each target
+  is predicted. It logs the correlation with the train-only pickle as a sanity check.
 - `select_models`: best (aggregate, weight) per feature type, then the top model per target
   (`scoring.top_model_exclude_feature_types`, empty by default so eggNOG competes).
 
@@ -48,10 +55,18 @@ snakemake -c4                # everything
 snakemake -c4 figures        # or: tables
 ```
 
-## Not yet ported (see the migration plan in the repo history)
+## Caveats for interpreting the prediction figures
 
-- Predictions on unlabelled samples (`predict_unlabelled`) and the figures that need them:
-  predicted-label distributions, latitude vs oxygen, temperature by year, maps.
+- Predictions for unlabelled samples are extrapolations: they are shrunk towards the training
+  mean (e.g. marine pH) and a random forest cannot predict outside the measured range.
+- The unlabelled set is a different population (mostly terrestrial) from the labelled one, so the
+  "measured" and "predicted" curves are not expected to match; the figures are descriptive.
+- Samples with impossible coordinates (|lat| > 90 or |lon| > 180, 25 samples from PRJEB74305)
+  are treated as missing in the latitude analysis.
+
+## Not yet ported
+
+- Maps of predictions (needs `cartopy`, not installed in the current environment).
 - Discussion material: feature-importance panels, per-feature maps and correlations.
 - OGT vs sample temperature (needs `data_wrangling` to produce `ogt_preds.csv`).
 - Supplementary comparison across all aggregate x weight combinations (needs the full grid trained).

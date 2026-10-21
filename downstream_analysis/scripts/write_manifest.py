@@ -50,6 +50,7 @@ def main():
             "figures": [file_info(p) for p in snakemake.input["figures"]],
             "tables": [file_info(p) for p in snakemake.input["tables"]],
             "top_models": file_info(snakemake.input["top_models"]),
+            "predictions": [file_info(p) for p in snakemake.input["predictions"]],
         },
     }
     os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
