@@ -44,6 +44,9 @@ CFG_STATS = DS_CFG["statistics"]
 CFG_CONFORMAL = DS_CFG["conformal"]
 CFG_NICHE = DS_CFG["niche"]
 NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
+OGT_ON = bool(CFG_WORKFLOW.get("ogt", False))
+OGT_SETS = list(MT_CFG["ogt"]["feature_sets"])
+OGT_TARGETS = list(MT_CFG["ogt"]["targets"])
 CFG_VIS = DS_CFG["visualization"]
 CFG_RESOURCES = DS_CFG["resources"]
 CFG_RULE_RESOURCES = DS_CFG["rule_resources"]
@@ -119,8 +122,12 @@ wildcard_constraints:
 
 
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
-           "label_distributions", "logo_by_factor", "conformal", "validation_ladder"]
+           "label_distributions", "logo_by_factor", "conformal", "validation_ladder", "traits"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
+EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements"]   # written by their own rules, not publication_tables
+if OGT_ON:
+    FIGURES.append("ogt")
+    PUB_TABLES += ["ogt_performance"]
 if NICHE_ON:
     FIGURES.append("niche")
     PUB_TABLES.append("niche_disagreements")
@@ -579,6 +586,45 @@ rule fig_importances:
         "scripts/fig_importances.py"
 
 
+# community-mean genome traits vs environment (within domain)
+rule trait_correlations:
+    input:
+        tables   = [(FEATURES_ROOT / "genome_spot" / "arithmetic_mean~sqrt_abundance.csv").as_posix(),
+                    (FEATURES_ROOT / "nucleotide" / "geometric_mean~abundance.csv").as_posix()],
+        metadata = UP_METADATA,
+    output:
+        correlations = OUT["traits_csv"]
+    params:
+        targets = TARGETS, table_names = ["genome_spot", "nucleotide"],
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/trait_correlations.py"
+
+
+rule fig_traits:
+    input:
+        correlations = OUT["traits_csv"]
+    output:
+        fig_out("traits")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS, top_n = 14,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_traits.py"
+
+
 rule fig_conformal:
     input:
         coverage = OUT["conformal_csv"],
@@ -849,6 +895,52 @@ rule fig_gridded_experiments:
         "scripts/fig_gridded_experiments.py"
 
 
+# species-level temperature (OGT) models from model_training
+# ---------------------------------------------------------
+UP_OGT_PRED = [mt_path(MT_PATHS["ogt"]["evaluation_predictions"]).format(ogt_features=s, ogt_target=t) for s in OGT_SETS for t in OGT_TARGETS]
+UP_OGT_MET = [mt_path(MT_PATHS["ogt"]["evaluation_metrics"]).format(ogt_features=s, ogt_target=t) for s in OGT_SETS for t in OGT_TARGETS]
+
+rule ogt_analysis:
+    input:
+        predictions = UP_OGT_PRED,
+        metrics     = UP_OGT_MET,
+    output:
+        table_files("ogt_performance"),
+        coverage = OUT["ogt_conformal_csv"],
+    params:
+        sets = OGT_SETS, targets = OGT_TARGETS, levels = CFG_CONFORMAL["levels"],
+        perf_stem = f"{PUB_TABLE_DIR}/ogt_performance",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/ogt_analysis.py"
+
+
+rule fig_ogt:
+    input:
+        metrics  = UP_OGT_MET,
+        coverage = OUT["ogt_conformal_csv"],
+    output:
+        fig_out("ogt")
+    params:
+        style = style_file, vis = vis_params, sets = OGT_SETS, targets = OGT_TARGETS,
+        level = CFG_CONFORMAL["headline_level"],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_ogt.py"
+
+
 # realised vs fundamental temperature niche of species
 # ----------------------------------------------------
 rule realised_niche:
@@ -948,7 +1040,7 @@ rule publication_tables:
         metadata      = UP_METADATA,
         **({"gridded": OUT["gridded_csv"]} if GRIDDED_ON else {}),
     output:
-        [f for n in PUB_TABLES for f in table_files(n)]
+        [f for n in PUB_TABLES if n not in EXTERNAL_TABLES for f in table_files(n)]
     params:
         out_dir = PUB_TABLE_DIR, names = PUB_TABLES, targets = TARGETS,
         scoring = CFG_SCORING, group_factors = GROUP_FACTORS,
