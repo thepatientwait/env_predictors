@@ -1,11 +1,45 @@
 downstream_analysis:
   workflow:
-    require_ogt: false
-    styles:
-      - generic
+    # targets / group_factors / feature_sets are inherited from model_training/config.yaml
+    # so both workflows always describe the same experiment. Set a key here to override.
+    targets: null
+    group_factors: null
+    feature_sets: null
+    models:
+      - rf
+    # feature types whose sub_type is a taxonomic rank rather than <aggregate>~<weight>
+    taxonomic_feature_types:
+      - rank_relabund
+
+  scoring:
+    # combined score = (test R2 + mean LOGO R2) / 2, LOGO R2 averaged over the factors below
+    logo_exclude_factors:
+      - domain
+    # per-target exclusions (carried over from the notebook: organism is excluded for oxygen)
+    logo_exclude_by_target:
+      oxy:
+        - organism
+    # feature types removed from the top-model choice (empty: all compete)
+    top_model_exclude_feature_types: []
+    # optional penalty on large feature spaces: score *= 1 - alpha * ln(n_features / min_n_features)
+    feature_penalty:
+      enabled: false
+      alpha: 0.05
+
+  statistics:
+    n_bootstrap: 1000
+    ci_level: 0.95
+    seed: 42
 
   visualization:
-    default_style: "~/mplstyles/generic.mplstyle"
+    style: "styles/publication.mplstyle"
+    formats: [pdf, svg, png]
+    dpi: 300
+    # journal column widths in mm
+    single_column_mm: 85
+    double_column_mm: 180
+    hexbin_gridsize: 40
+    label_hist_bins: 20
 
   resources:
     base_mem_mb: 4000
@@ -13,13 +47,25 @@ downstream_analysis:
     total_attempts: 3
 
   rule_resources:
-    validate_upstream:
+    inventory:
       retries: 2
       mem_multiplier: 1
-    core_tables:
+    collect_test_metrics:
       retries: 2
-      mem_multiplier: 2
-    core_figures:
+      mem_multiplier: 1
+    collect_logo_metrics:
+      retries: 2
+      mem_multiplier: 1
+    score_models:
+      retries: 1
+      mem_multiplier: 1
+    select_models:
+      retries: 1
+      mem_multiplier: 1
+    figures:
+      retries: 2
+      mem_multiplier: 1
+    tables:
       retries: 2
       mem_multiplier: 1
     manifest:

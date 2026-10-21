@@ -2,8 +2,6 @@
 # init #
 ########
 
-import glob
-import os
 import sys
 from pathlib import Path
 
@@ -11,61 +9,125 @@ from pathlib import Path
 # paths #
 #########
 
+# model_training's config and paths are loaded (they live under the `model_training`
+# key) so target / factor / feature-set definitions and file patterns have a single source.
 configfile: "../paths.shared.yaml"
+configfile: "../model_training/config.yaml"
+configfile: "../model_training/paths.yaml"
 configfile: "config.yaml"
 configfile: "paths.yaml"
 
 LOCAL_ROOT = Path(workflow.basedir).resolve()
 ENV_ROOT = LOCAL_ROOT.parent
+MT_ROOT = ENV_ROOT / "model_training"
 sys.path.insert(0, str(LOCAL_ROOT))
 sys.path.insert(0, str(ENV_ROOT))
 
-from helpers import create_housekeeping_dirs, resolve_local_path
+from helpers import (
+    create_housekeeping_dirs,
+    discover_feature_sets,
+    resolve_env_path,
+    resolve_local_path,
+)
 from workflow_helpers import get_mem_mb, get_runtime
 
-PATHS_SHARED = config["shared"]["paths"]
 DS_CFG = config["downstream_analysis"]
 DS_PATHS = DS_CFG["paths"]
+MT_CFG = config["model_training"]
+MT_PATHS = MT_CFG["paths"]
+SHARED_MT = config["shared"]["paths"]["model_training"]
 
 CFG_WORKFLOW = DS_CFG["workflow"]
+CFG_SCORING = DS_CFG["scoring"]
+CFG_STATS = DS_CFG["statistics"]
 CFG_VIS = DS_CFG["visualization"]
 CFG_RESOURCES = DS_CFG["resources"]
 CFG_RULE_RESOURCES = DS_CFG["rule_resources"]
 
 PATHS_BASES = DS_PATHS["bases"]
-PATHS_UPSTREAM = DS_PATHS["upstream"]
-PATHS_OUTPUTS = DS_PATHS["outputs"]
+PATHS_OUT = DS_PATHS["outputs"]
 
 local_path = lambda raw_path: resolve_local_path(raw_path, LOCAL_ROOT)
+mt_path = lambda raw_path: resolve_local_path(raw_path, MT_ROOT).as_posix()
 
 BASE_MEM_MB = CFG_RESOURCES["base_mem_mb"]
 BASE_RUNTIME = CFG_RESOURCES["base_runtime"]
 TOTAL_ATTEMPTS = CFG_RESOURCES["total_attempts"]
 
-UPSTREAM_METRICS = local_path(PATHS_UPSTREAM["metrics_csv"])
-UPSTREAM_LOGO_METRICS = local_path(PATHS_UPSTREAM["logo_metrics_csv"])
-UPSTREAM_TOP_MODELS = local_path(PATHS_UPSTREAM["top_models_csv"])
-UPSTREAM_BEST_WEIGHT = local_path(PATHS_UPSTREAM["best_weight_agg_csv"])
-UPSTREAM_METADATA = local_path(PATHS_UPSTREAM["metadata_csv"])
-UPSTREAM_OGT = local_path(PATHS_UPSTREAM["ogt_predictions_csv"])
-UPSTREAM_VALIDATION_RESULTS = sorted(glob.glob(local_path(PATHS_UPSTREAM["validation_results_glob"]).as_posix()))
+###############
+# experiment  #
+###############
 
-VALIDATE_MARKER = local_path(PATHS_OUTPUTS["validate_marker"])
-CORE_SUMMARY_CSV = local_path(PATHS_OUTPUTS["core_summary_csv"])
-TARGET_SUMMARY_CSV = local_path(PATHS_OUTPUTS["target_summary_csv"])
-OGT_TEMP_SUMMARY_CSV = local_path(PATHS_OUTPUTS["ogt_temp_summary_csv"])
-OGT_TEMP_PAIRS_CSV = local_path(PATHS_OUTPUTS["ogt_temp_pairs_csv"])
-TEST_LOGO_SCATTER_PNG = local_path(PATHS_OUTPUTS["test_logo_scatter_png"])
-OGT_TEMP_SCATTER_PNG = local_path(PATHS_OUTPUTS["ogt_temp_scatter_png"])
-RUN_MANIFEST_JSON = local_path(PATHS_OUTPUTS["run_manifest_json"])
+# what was trained: inherited from model_training unless overridden here
+def _inherit(key):
+    override = CFG_WORKFLOW.get(key)
+    return override if override is not None else MT_CFG["workflow"][key]
+
+TARGETS = _inherit("targets")
+GROUP_FACTORS = _inherit("group_factors")
+MODELS = CFG_WORKFLOW["models"]
+TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
+
+FEATURES_ROOT = resolve_env_path(SHARED_MT["features"]["sample_dir"], ENV_ROOT)
+FEATURE_SETS = discover_feature_sets(FEATURES_ROOT, _inherit("feature_sets"))
+
+# one record per trained model; every collect rule gets its inputs in this order
+COMBOS = [
+    {"feature_type": ft, "sub_type": st, "target": tg, "model": md}
+    for ft, st in FEATURE_SETS
+    for tg in TARGETS
+    for md in MODELS
+]
+LOGO_COMBOS = [{**c, "group_factor": gf} for c in COMBOS for gf in GROUP_FACTORS]
+
+# upstream files (model_training), resolved from its own path patterns
+def _upstream(pattern_key, records, section):
+    pattern = mt_path(MT_PATHS[section][pattern_key])
+    return [pattern.format(**r) for r in records]
+
+UP_TEST_RESULTS = _upstream("test_results", COMBOS, "final")
+UP_TEST_METRICS = _upstream("test_metrics", COMBOS, "final")
+UP_LOGO_METRICS = _upstream("metrics", LOGO_COMBOS, "logo")
+UP_TRAIN = _upstream("train", COMBOS, "selected_features")
+UP_TEST_SEL = _upstream("test", COMBOS, "selected_features")
+UP_METADATA = resolve_env_path(SHARED_MT["metadata"]["fully_wrangled"], ENV_ROOT).as_posix()
+
+# outputs
+OUT = dict(PATHS_OUT)  # relative to this directory
+FIG_DIR = OUT["figures_dir"]
+PUB_TABLE_DIR = OUT["publication_tables_dir"]
+FIG_FORMATS = CFG_VIS["formats"]
+STYLE = local_path(CFG_VIS["style"]).as_posix()
+
+FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
+           "label_distributions", "logo_by_factor"]
+PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor"]
+
+
+def fig_files(name):
+    return [f"{FIG_DIR}/{name}.{ext}" for ext in FIG_FORMATS]
+
+
+def table_files(name):
+    return [f"{PUB_TABLE_DIR}/{name}.{ext}" for ext in ("csv", "tex")]
+
 
 HOUSEKEEPING_DIRS = create_housekeeping_dirs(
-    path_nodes=DS_PATHS,
+    path_nodes=DS_PATHS["outputs"],
     dir_nodes=list(PATHS_BASES.values()),
     resolver=local_path,
     local_root=LOCAL_ROOT,
-    env_root=ENV_ROOT,
 )
+
+print(f"Feature sets: {FEATURE_SETS}; targets: {TARGETS}; models: {MODELS}")
+
+
+def rule_resources(name):
+    return dict(
+        retries=CFG_RULE_RESOURCES[name]["retries"],
+        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES[name]["mem_multiplier"], TOTAL_ATTEMPTS),
+        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    )
 
 #########
 # rules #
@@ -73,90 +135,256 @@ HOUSEKEEPING_DIRS = create_housekeeping_dirs(
 
 rule all:
     input:
-        CORE_SUMMARY_CSV,
-        TARGET_SUMMARY_CSV,
-        OGT_TEMP_SUMMARY_CSV,
-        OGT_TEMP_PAIRS_CSV,
-        TEST_LOGO_SCATTER_PNG,
-        OGT_TEMP_SCATTER_PNG,
-        RUN_MANIFEST_JSON,
+        [f for n in FIGURES for f in fig_files(n)],
+        [f for n in PUB_TABLES for f in table_files(n)],
+        OUT["run_manifest_json"],
 
 
-rule validate_upstream:
+rule figures:
     input:
-        metrics=UPSTREAM_METRICS,
-        logo_metrics=UPSTREAM_LOGO_METRICS,
-        top_models=UPSTREAM_TOP_MODELS,
-        best_weight=UPSTREAM_BEST_WEIGHT,
-        metadata=UPSTREAM_METADATA,
-    output:
-        marker=VALIDATE_MARKER,
-    params:
-        validation_glob=PATHS_UPSTREAM["validation_results_glob"],
-    retries: CFG_RULE_RESOURCES["validate_upstream"]["retries"]
-    resources:
-        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["validate_upstream"]["mem_multiplier"], TOTAL_ATTEMPTS),
-        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
-    script:
-        "scripts/validate_upstream.py"
+        [f for n in FIGURES for f in fig_files(n)],
 
 
-rule core_tables:
+rule tables:
     input:
-        marker=VALIDATE_MARKER,
-        metrics=UPSTREAM_METRICS,
-        logo_metrics=UPSTREAM_LOGO_METRICS,
-        top_models=UPSTREAM_TOP_MODELS,
-        best_weight=UPSTREAM_BEST_WEIGHT,
-        metadata=UPSTREAM_METADATA,
-    output:
-        core_summary=CORE_SUMMARY_CSV,
-        target_summary=TARGET_SUMMARY_CSV,
-        ogt_temp_summary=OGT_TEMP_SUMMARY_CSV,
-        ogt_temp_pairs=OGT_TEMP_PAIRS_CSV,
-    params:
-        ogt_path=UPSTREAM_OGT,
-        require_ogt=CFG_WORKFLOW["require_ogt"],
-    retries: CFG_RULE_RESOURCES["core_tables"]["retries"]
-    resources:
-        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["core_tables"]["mem_multiplier"], TOTAL_ATTEMPTS),
-        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
-    script:
-        "scripts/build_core_tables.py"
+        [f for n in PUB_TABLES for f in table_files(n)],
 
 
-rule core_figures:
+# upstream validation + inventory
+# -------------------------------
+# Schema-checks every upstream file the workflow consumes and records what exists
+# (row counts, number of selected features) for each feature set / target / model.
+rule inventory:
     input:
-        top_models=UPSTREAM_TOP_MODELS,
-        ogt_temp_pairs=OGT_TEMP_PAIRS_CSV,
+        test_results = UP_TEST_RESULTS,
+        test_metrics = UP_TEST_METRICS,
+        logo_metrics = UP_LOGO_METRICS,
+        train        = UP_TRAIN,
+        test_sel     = UP_TEST_SEL,
+        metadata     = UP_METADATA,
     output:
-        test_logo_scatter=TEST_LOGO_SCATTER_PNG,
-        ogt_temp_scatter=OGT_TEMP_SCATTER_PNG,
+        inventory    = OUT["inventory_csv"]
     params:
-        mpl_style=CFG_VIS["default_style"],
-    retries: CFG_RULE_RESOURCES["core_figures"]["retries"]
+        combos        = COMBOS,
+        group_factors = GROUP_FACTORS,
+        targets       = TARGETS,
+        taxonomic     = TAXONOMIC_TYPES,
+    threads: 1
+    retries: rule_resources("inventory")["retries"]
     resources:
-        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["core_figures"]["mem_multiplier"], TOTAL_ATTEMPTS),
-        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+        mem_mb  = rule_resources("inventory")["mem_mb"],
+        runtime = rule_resources("inventory")["runtime"],
     script:
-        "scripts/plot_core_figures.py"
+        "scripts/inventory.py"
 
 
+# held-out test performance, recomputed from the raw predictions (with bootstrap CIs)
+rule collect_test_metrics:
+    input:
+        inventory    = OUT["inventory_csv"],
+        test_results = UP_TEST_RESULTS,
+        test_metrics = UP_TEST_METRICS,
+    output:
+        metrics      = OUT["test_metrics_csv"]
+    params:
+        combos     = COMBOS,
+        taxonomic  = TAXONOMIC_TYPES,
+        stats      = CFG_STATS,
+    threads: 1
+    retries: rule_resources("collect_test_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
+        runtime = rule_resources("collect_test_metrics")["runtime"],
+    script:
+        "scripts/collect_test_metrics.py"
+
+
+# leave-one-group-out performance for every group factor
+rule collect_logo_metrics:
+    input:
+        inventory    = OUT["inventory_csv"],
+        logo_metrics = UP_LOGO_METRICS,
+    output:
+        metrics      = OUT["logo_metrics_csv"]
+    params:
+        combos    = LOGO_COMBOS,
+        taxonomic = TAXONOMIC_TYPES,
+    threads: 1
+    retries: rule_resources("collect_logo_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
+        runtime = rule_resources("collect_logo_metrics")["runtime"],
+    script:
+        "scripts/collect_logo_metrics.py"
+
+
+# combined score = mean(test R2, mean LOGO R2), optional feature-count penalty
+rule score_models:
+    input:
+        test_metrics = OUT["test_metrics_csv"],
+        logo_metrics = OUT["logo_metrics_csv"],
+        inventory    = OUT["inventory_csv"],
+    output:
+        scores       = OUT["model_scores_csv"]
+    params:
+        scoring = CFG_SCORING,
+    threads: 1
+    retries: rule_resources("score_models")["retries"]
+    resources:
+        mem_mb  = rule_resources("score_models")["mem_mb"],
+        runtime = rule_resources("score_models")["runtime"],
+    script:
+        "scripts/score_models.py"
+
+
+# best (aggregate, weight) per feature type, then the top model per target
+rule select_models:
+    input:
+        scores        = OUT["model_scores_csv"]
+    output:
+        best_strategy = OUT["best_strategy_csv"],
+        top_models    = OUT["top_models_csv"],
+    params:
+        exclude_feature_types = CFG_SCORING["top_model_exclude_feature_types"],
+    threads: 1
+    retries: rule_resources("select_models")["retries"]
+    resources:
+        mem_mb  = rule_resources("select_models")["mem_mb"],
+        runtime = rule_resources("select_models")["runtime"],
+    script:
+        "scripts/select_models.py"
+
+
+# publication figures
+# -------------------
+rule fig_model_selection:
+    input:
+        best_strategy = OUT["best_strategy_csv"],
+        scores        = OUT["model_scores_csv"],
+        test_metrics  = OUT["test_metrics_csv"],
+    output:
+        fig_files("model_selection")
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_model_selection.py"
+
+
+rule fig_hexbin_top_models:
+    input:
+        top_models   = OUT["top_models_csv"],
+        test_results = UP_TEST_RESULTS,
+    output:
+        fig_files("hexbin_top_models")
+    params:
+        combos = COMBOS, style = STYLE, vis = CFG_VIS, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_hexbin_top_models.py"
+
+
+# supplement: the same hexbin for every feature set and target
+rule fig_hexbin_all_models:
+    input:
+        best_strategy = OUT["best_strategy_csv"],
+        test_results  = UP_TEST_RESULTS,
+    output:
+        fig_files("hexbin_all_models")
+    params:
+        combos = COMBOS, style = STYLE, vis = CFG_VIS, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_hexbin_all_models.py"
+
+
+rule fig_label_distributions:
+    input:
+        metadata = UP_METADATA,
+    output:
+        fig_files("label_distributions")
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_label_distributions.py"
+
+
+rule fig_logo_by_factor:
+    input:
+        logo_metrics = OUT["logo_metrics_csv"],
+        test_metrics = OUT["test_metrics_csv"],
+    output:
+        fig_files("logo_by_factor")
+    params:
+        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        scoring = CFG_SCORING, group_factors = GROUP_FACTORS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    script:
+        "scripts/fig_logo_by_factor.py"
+
+
+# publication tables (CSV + LaTeX booktabs)
+# -----------------------------------------
+rule publication_tables:
+    input:
+        best_strategy = OUT["best_strategy_csv"],
+        scores        = OUT["model_scores_csv"],
+        test_metrics  = OUT["test_metrics_csv"],
+        logo_metrics  = OUT["logo_metrics_csv"],
+        metadata      = UP_METADATA,
+    output:
+        [f for n in PUB_TABLES for f in table_files(n)]
+    params:
+        out_dir = PUB_TABLE_DIR, names = PUB_TABLES, targets = TARGETS,
+        scoring = CFG_SCORING, group_factors = GROUP_FACTORS,
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    script:
+        "scripts/make_tables.py"
+
+
+# provenance: inputs, outputs, checksums, git commit
 rule run_manifest:
     input:
-        marker=VALIDATE_MARKER,
-        core_summary=CORE_SUMMARY_CSV,
-        target_summary=TARGET_SUMMARY_CSV,
-        ogt_temp_summary=OGT_TEMP_SUMMARY_CSV,
-        test_logo_scatter=TEST_LOGO_SCATTER_PNG,
-        ogt_temp_scatter=OGT_TEMP_SCATTER_PNG,
+        figures = [f for n in FIGURES for f in fig_files(n)],
+        tables  = [f for n in PUB_TABLES for f in table_files(n)],
+        top_models = OUT["top_models_csv"],
+        upstream = UP_TEST_RESULTS + UP_TEST_METRICS + UP_LOGO_METRICS + [UP_METADATA],
     output:
-        manifest=RUN_MANIFEST_JSON,
+        manifest = OUT["run_manifest_json"]
     params:
-        ogt_path=UPSTREAM_OGT,
-    retries: CFG_RULE_RESOURCES["manifest"]["retries"]
+        config_snapshot = {"targets": TARGETS, "group_factors": GROUP_FACTORS,
+                           "models": MODELS, "feature_sets": FEATURE_SETS,
+                           "scoring": CFG_SCORING, "statistics": CFG_STATS},
+        repo_root = ENV_ROOT.as_posix(),
+    threads: 1
+    retries: rule_resources("manifest")["retries"]
     resources:
-        mem_mb=get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["manifest"]["mem_multiplier"], TOTAL_ATTEMPTS),
-        runtime=get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+        mem_mb  = rule_resources("manifest")["mem_mb"],
+        runtime = rule_resources("manifest")["runtime"],
     script:
         "scripts/write_manifest.py"
