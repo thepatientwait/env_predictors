@@ -1,4 +1,16 @@
 # workflows/species_features.smk
+#
+# Species-wise (per-genome) features for ONE batch of genomes. It is launched once per batch by
+# the `run_species_feature_batches` rule of the main snakefile, which writes the batch config
+# (batch_id, genome/cds/protein paths, domains, output_dir, ...) as JSON.
+#
+# Expensive external tools get their own per-genome rules and their raw outputs are consolidated
+# per batch, so changing the (cheap) counting code never reruns tRNAscan-SE / barrnap:
+#
+#   trnascan  (per genome) --\
+#   barrnap   (per genome) ---> consolidate_rna (per batch) --> nucleotide_counts (per batch)
+#   genome_spot_features (per genome) --> concat_genome_spot --\
+#   protein_kmers (per batch) -------------------------------> merge_genome_spot (per batch)
 import sys
 import polars as pl
 from pathlib import Path
@@ -14,25 +26,28 @@ def env(name):
 
 # Get parameters from main workflow
 BATCH_ID = config['batch_id']
-FEATURE_TYPES = config['feature_types']  # List of feature types
+FEATURE_TYPES = config['feature_types']          # subset of: nucleotide, genome_spot
 GENOME_BATCH = config['genome_batch']
-CDS_BATCH = config['cds_batch'] 
+CDS_BATCH = config['cds_batch']
 PROTEIN_BATCH = config['protein_batch']
-DOMAIN_MAP = config['domain_map']
-DOMAIN_MAP = pl.DataFrame(DOMAIN_MAP)
+DOMAIN_MAP = config['domain_map']                # {acc: domain}, this batch only
 OUTPUT_DIR = Path(config['output_dir'])
+ACCS = list(GENOME_BATCH)
 
 # Resources from main workflow
 BASE_MEM_MB = config.get('base_mem_mb', 500)
 BASE_RUNTIME = config.get('base_runtime', '1h')
 TOTAL_ATTEMPTS = config.get('total_attempts', 3)
+COUNT_THREADS = config.get('count_threads', 8)
+
 
 def get_mem_mb(base_mem_mb):
-    def _get_mem_mb(wildcards, attempt): 
+    def _get_mem_mb(wildcards, attempt):
         if attempt == TOTAL_ATTEMPTS:
             return base_mem_mb
         return base_mem_mb * (2 ** (attempt - 1))
     return _get_mem_mb
+
 
 def get_runtime(base_runtime='12h'):
     def _get_runtime(wildcards, attempt):
@@ -43,76 +58,125 @@ def get_runtime(base_runtime='12h'):
         return f'{int(time * attempt)}{unit}'
     return _get_runtime
 
-def get_domain(wildcards):
-    return DOMAIN_MAP.filter(pl.col('acc') == wildcards.globdb_acc).select(pl.col('domain')).item()
+
+def barrnap_kingdom(wildcards):
+    # GlobDB also has 'Unclassified'; default to bacteria
+    key = DOMAIN_MAP.get(wildcards.globdb_acc, 'bac')[:3].lower()
+    return key if key in ('bac', 'arc') else 'bac'
+
+
+def batch_files(feature_type):
+    return OUTPUT_DIR / feature_type / f'batch_{BATCH_ID}.csv'
+
+
+wildcard_constraints:
+    globdb_acc = "[^/]+"
+
 
 rule all:
     input:
-        expand(OUTPUT_DIR / '{feature_type}' / f'batch_{BATCH_ID}.csv',
-               feature_type=FEATURE_TYPES)
-
-# species-wise feature generation rules
-# -------------------------------------
-# TODO: change this to generate the eggnog species featureset from the output files
-#       then it will get pssed to the sample_wise_features rule
-# generating eggnog feature sets
-# rule eggnog:
-#     input:
-#         filtered_samples        = ALL_SAMPLES,
-#         eggnog                  = EGGNOG,
-#         relabund                = RELABUND,
-#         gtdb                    = GTDB
-#     output:
-#         output                  = SPECIES_EGGNOG
-#     script:
-#         "scripts/eggnog.py"
-
-# # generating kegg feature sets
-# rule kegg:
-#     input:
-#         filtered_samples        = ALL_SAMPLES,
-#         kegg                    = KEGG,
-#         kegg_modules            = KEGG_MODULES,
-#         kegg_pathways           = KEGG_PATHWAYS,
-#         relabund                = RELABUND,
-#         gtdb                    = GTDB
-#     output:
-#         ko_output               = SAMPLE_KEGG,
-#         module_output           = SAMPLE_KEGG_MODLUES,
-#         pathway_output          = SAMPLE_KEGG_PATHWAYS
-#     script:
-#         "scripts/kegg.py"
+        [batch_files(ft) for ft in FEATURE_TYPES]
 
 
-rule species_nucleotide_features:
+# RNA tools: one job per genome, raw output kept only until it is consolidated
+# ------------------------------------------------------------------------
+rule trnascan:
     input:
-        full_fna            = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
-        coding_fna          = lambda wildcards: CDS_BATCH[wildcards.globdb_acc],
-    params:
-        domain              = lambda wildcards: get_domain(wildcards),
+        fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
     output:
-        species_output      = OUTPUT_DIR / 'individual' / 'nucleotide' / '{globdb_acc}.csv'
-    wildcard_constraints:
-        globdb_acc="[^/]+"
+        fasta = temp(OUTPUT_DIR / 'individual' / 'trnascan' / '{globdb_acc}.fa'),
     resources:
-        mem_mb = get_mem_mb(BASE_MEM_MB * 5),
+        mem_mb = get_mem_mb(BASE_MEM_MB * 2),
         runtime = get_runtime(BASE_RUNTIME)
-    threads: 4
+    threads: 1
     retries: 3
-    group: "nucleotide_features"
+    group: "trnascan"
+    conda:
+        env("rna_tools")
+    shell:
+        """
+        tmp=$(mktemp -d)
+        zcat -f {input.fna} > $tmp/genome.fna
+        tRNAscan-SE -qGQ $tmp/genome.fna -a {output.fasta}
+        touch {output.fasta}
+        rm -rf $tmp
+        """
+
+
+rule barrnap:
+    input:
+        fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
+    output:
+        fasta = temp(OUTPUT_DIR / 'individual' / 'barrnap' / '{globdb_acc}.fa'),
+    params:
+        kingdom = barrnap_kingdom,
+    resources:
+        mem_mb = get_mem_mb(BASE_MEM_MB * 2),
+        runtime = get_runtime(BASE_RUNTIME)
+    threads: 1
+    retries: 3
+    group: "barrnap"
+    conda:
+        env("rna_tools")
+    shell:
+        """
+        zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
+            | barrnap -q -k {params.kingdom} -o {output.fasta} > /dev/null
+        touch {output.fasta}
+        """
+
+
+rule consolidate_rna:
+    input:
+        files = lambda wildcards: [OUTPUT_DIR / 'individual' / wildcards.tool / f'{acc}.fa' for acc in ACCS],
+    output:
+        consolidated = OUTPUT_DIR / 'rna' / '{tool}' / f'batch_{BATCH_ID}.fa.gz',
+    params:
+        accs = ACCS,
+    wildcard_constraints:
+        tool = "trnascan|barrnap"
+    resources:
+        mem_mb = get_mem_mb(2000),
+        runtime = get_runtime(BASE_RUNTIME)
+    threads: 1
+    retries: 3
     conda:
         env("genomes")
     script:
-        "../scripts/species_nucleotide_features.py"
+        "../scripts/consolidate_rna.py"
 
+
+# nucleotide features (cheap counting, reads the consolidated tool outputs)
+# -------------------------------------------------------------------------
+rule nucleotide_counts:
+    input:
+        full_fna   = [GENOME_BATCH[a] for a in ACCS],
+        coding_fna = [CDS_BATCH[a] for a in ACCS],
+        trna       = OUTPUT_DIR / 'rna' / 'trnascan' / f'batch_{BATCH_ID}.fa.gz',
+        rrna       = OUTPUT_DIR / 'rna' / 'barrnap' / f'batch_{BATCH_ID}.fa.gz',
+    output:
+        batch_output = OUTPUT_DIR / 'nucleotide' / f'batch_{BATCH_ID}.csv'
+    params:
+        accs = ACCS,
+    resources:
+        mem_mb = get_mem_mb(BASE_MEM_MB * 4),
+        runtime = get_runtime(BASE_RUNTIME)
+    threads: COUNT_THREADS
+    retries: 3
+    conda:
+        env("genomes")
+    script:
+        "../scripts/nucleotide_counts.py"
+
+
+# genome_spot features: GenomeSPOT table (per genome) + protein 2-/3-mers (per batch)
+# ----------------------------------------------------------------------------------
 rule genome_spot_features:
     input:
-        full_fna            = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
-        coding_faa          = lambda wildcards: PROTEIN_BATCH[wildcards.globdb_acc],
+        full_fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
+        coding_faa = lambda wildcards: PROTEIN_BATCH[wildcards.globdb_acc],
     output:
-        species_output      = OUTPUT_DIR / 'individual' / 'genome_spot' / '{globdb_acc}.csv'
-    wildcard_constraints:
-        globdb_acc="[^/]+"
+        species_output = OUTPUT_DIR / 'individual' / 'genome_spot' / '{globdb_acc}.csv'
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB),
         runtime = get_runtime(BASE_RUNTIME)
@@ -124,20 +188,53 @@ rule genome_spot_features:
     script:
         "../scripts/genome_spot_features.py"
 
-rule concat_batch_features:
+
+rule concat_genome_spot:
     input:
-        species_files = lambda wildcards: expand(OUTPUT_DIR / 'individual' / wildcards.feature_type / '{acc}.csv',
-                                                acc=GENOME_BATCH.keys())
+        species_files = lambda wildcards: [OUTPUT_DIR / 'individual' / 'genome_spot' / f'{acc}.csv' for acc in ACCS],
+    output:
+        batch_output = OUTPUT_DIR / 'genome_spot_base' / f'batch_{BATCH_ID}.csv'
     resources:
         mem_mb = get_mem_mb(8000),
         runtime = get_runtime(BASE_RUNTIME)
     threads: 1
     retries: 3
-    output:
-        batch_output = OUTPUT_DIR / '{feature_type}' / f'batch_{BATCH_ID}.csv'
-    wildcard_constraints:
-        feature_type="nucleotide|genome_spot"
     conda:
         env("genomes")
     script:
         "../scripts/concat_batch_features.py"
+
+
+rule protein_kmers:
+    input:
+        proteins = [PROTEIN_BATCH[a] for a in ACCS],
+    output:
+        batch_output = OUTPUT_DIR / 'protein_kmer' / f'batch_{BATCH_ID}.csv'
+    params:
+        accs = ACCS,
+    resources:
+        mem_mb = get_mem_mb(BASE_MEM_MB * 4),
+        runtime = get_runtime(BASE_RUNTIME)
+    threads: COUNT_THREADS
+    retries: 3
+    conda:
+        env("genomes")
+    script:
+        "../scripts/protein_kmers.py"
+
+
+rule merge_genome_spot:
+    input:
+        base = OUTPUT_DIR / 'genome_spot_base' / f'batch_{BATCH_ID}.csv',
+        protein_kmer = OUTPUT_DIR / 'protein_kmer' / f'batch_{BATCH_ID}.csv',
+    output:
+        batch_output = OUTPUT_DIR / 'genome_spot' / f'batch_{BATCH_ID}.csv'
+    resources:
+        mem_mb = get_mem_mb(8000),
+        runtime = get_runtime(BASE_RUNTIME)
+    threads: 1
+    retries: 3
+    conda:
+        env("genomes")
+    script:
+        "../scripts/merge_genome_spot.py"

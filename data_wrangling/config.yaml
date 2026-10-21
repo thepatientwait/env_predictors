@@ -47,10 +47,20 @@ data_wrangling:
     nucleotide_group_size: 5
     genome_spot_group_size: 20
 
+  # which species-wise tables the sample-wise rules read: v1 = legacy (outputs/features/species/*.csv),
+  # v2 = outputs/features/species_v2/*.csv from the batch workflow (new k-mers). Switching to v2
+  # changes the feature columns, so the sample-wise tables and models must be rerun afterwards.
+  species_features:
+    use_version: v1
+
   runtime:
     species_subworkflow:
       snakefile: "workflows/species_features.smk"
-      profile: "/home/n9985158/git/hpc_scripts/snakemake_configs/aqua"
+      feature_types: [nucleotide, genome_spot]
+      test_genomes: 5
+      count_threads: 8
+      # nested snakemake profile; null = run the batch jobs locally
+      profile: aqua
       jobs: 100
       rerun_incomplete: true
       use_conda: true

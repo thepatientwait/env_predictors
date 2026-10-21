@@ -51,19 +51,22 @@ rasterio = "*"
 [feature.annotation.pypi-dependencies]
 cdsapi = "*"
 
-# per-genome features: shells out to tRNAscan-SE and barrnap; genome_spot/ is vendored in this repo
+# GenomeSPOT features and k-mer counting; genome_spot/ is vendored in this repo (see imports there)
 [feature.genomes.dependencies]
 python = "3.12.*"
 polars = "*"
 numpy = "*"
 pandas = "*"
-joblib = "*"
-tqdm = "*"
+scipy = "*"
 biopython = "*"
-trnascan-se = "*"
-barrnap = "*"
+joblib = "*"
 scikit-learn = "*"
 requests = "*"
+
+# external RNA gene finders, kept separate so their (bioconda) dependencies cannot constrain the others
+[feature.rna_tools.dependencies]
+trnascan-se = "*"
+barrnap = "*"
 
 [environments]
 default    = { solve-group = "all" }
@@ -71,3 +74,4 @@ tabular    = { features = ["tabular"],    no-default-feature = true }
 geo        = { features = ["geo"],        no-default-feature = true }
 annotation = { features = ["annotation"], no-default-feature = true }
 genomes    = { features = ["genomes"],    no-default-feature = true }
+rna_tools  = { features = ["rna_tools"],  no-default-feature = true }

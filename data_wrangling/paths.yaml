@@ -64,6 +64,7 @@ data_wrangling:
       sample_kegg_modules: "outputs/features/sample/kegg_modules.csv"
       sample_kegg_pathways: "outputs/features/sample/kegg_pathways.csv"
       ogt_predictions: "outputs/ogt/ogt_preds.csv"
+      species_v2_dir: "outputs/features/species_v2"
       species_batches: "outputs/features/species/batches/{feature_type}/batch_{batch_id}.csv"
       test_features_dir: "outputs/test_features"
       species_batch_config: "outputs/features/species/batches/config_batch_{batch_id}.json"
