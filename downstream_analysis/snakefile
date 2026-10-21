@@ -128,7 +128,7 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -164,6 +164,17 @@ def top_prediction_files(wildcards=None):
     import polars as pl
     top = pl.read_csv(checkpoints.select_models.get().output.top_models)
     return [PRED_PATTERN.format(**row) for row in top.select("feature_type", "sub_type", "target", "model").iter_rows(named=True)]
+
+
+def top_importance_files(kind):
+    """LOGO / LOGI importance files of the top model per target, for the headline group factor."""
+    import polars as pl
+    top = pl.read_csv(checkpoints.select_models.get().output.top_models)
+    key = "importances" if kind == "logo" else "logi_importances"
+    pattern = mt_path(MT_PATHS["logo"][key])
+    by_target = {r["target"]: r for r in top.select("feature_type", "sub_type", "target", "model").iter_rows(named=True)}
+    # same order as TARGETS (the figure script iterates targets in that order)
+    return [pattern.format(group_factor=CFG_CONFORMAL["headline_factor"], **by_target[t]) for t in TARGETS]
 
 
 def pred_fig_files(wildcards=None):
@@ -546,6 +557,26 @@ rule fig_error_analysis:
         env("plots")
     script:
         "scripts/fig_error_analysis.py"
+
+
+rule fig_importances:
+    input:
+        top_models       = OUT["top_models_csv"],
+        logo_importances = lambda wildcards: top_importance_files("logo"),
+        logi_importances = lambda wildcards: top_importance_files("logi"),
+    output:
+        fig_out("importances")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS, top_n = 15,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_importances.py"
 
 
 rule fig_conformal:
