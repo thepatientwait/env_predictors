@@ -15,6 +15,7 @@ logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 TEST_METRICS = snakemake.input["test_metrics"]
 LOGO_METRICS = snakemake.input["logo_metrics"]
+CV_METRICS = snakemake.input["cv_metrics"]
 INVENTORY = snakemake.input["inventory"]
 OUTPUT = snakemake.output["scores"]
 SCORING = snakemake.params["scoring"]
@@ -33,6 +34,11 @@ def main():
         IDS + [pl.col("r2").alias("test_r2"),
                pl.col("r2_ci_low").alias("test_r2_ci_low"),
                pl.col("r2_ci_high").alias("test_r2_ci_high")])
+
+    cv = pl.read_csv(CV_METRICS).select(
+        KEYS + [pl.col("r2").alias("cv_r2"), pl.col("r2_ci_low").alias("cv_r2_ci_low"),
+                pl.col("r2_ci_high").alias("cv_r2_ci_high")])
+    test = test.join(cv, on=KEYS, how="left")
 
     logo = pl.read_csv(LOGO_METRICS, schema_overrides={"comment": pl.Utf8})
     kept = pl.concat([

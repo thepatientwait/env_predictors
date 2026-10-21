@@ -37,7 +37,7 @@ def project(lon, lat):
     return np.asarray(x), np.asarray(y)
 
 
-def draw_basemap(ax, shp_path, land="#e6e6e6", edge="#9a9a9a", graticule=True):
+def draw_basemap(ax, shp_path, land="#e6e6e6", edge="#9a9a9a", graticule=True, grid="0.85"):
     """Draw land + outline on `ax` in Robinson coordinates and hide the axes."""
     for ring in read_polygons(shp_path):
         x, y = project(ring[:, 0], ring[:, 1])
@@ -45,13 +45,13 @@ def draw_basemap(ax, shp_path, land="#e6e6e6", edge="#9a9a9a", graticule=True):
     if graticule:
         for lat in (-60, -30, 0, 30, 60):
             x, y = project(np.linspace(-180, 180, 100), np.full(100, lat))
-            ax.plot(x, y, color="0.85", lw=0.3, zorder=0)
+            ax.plot(x, y, color=grid, lw=0.3, zorder=0)
         for lon in range(-120, 180, 60):
             x, y = project(np.full(100, lon), np.linspace(-90, 90, 100))
-            ax.plot(x, y, color="0.85", lw=0.3, zorder=0)
+            ax.plot(x, y, color=grid, lw=0.3, zorder=0)
     x, y = project(np.concatenate([np.full(100, -180), np.linspace(-180, 180, 200), np.full(100, 180), np.linspace(180, -180, 200)]),
                    np.concatenate([np.linspace(-90, 90, 100), np.full(200, 90), np.linspace(90, -90, 100), np.full(200, -90)]))
-    ax.plot(x, y, color="0.6", lw=0.5, zorder=1)
+    ax.plot(x, y, color=edge, lw=0.5, zorder=1)
     ax.set_aspect("equal")
     ax.set_xlim(x.min() * 1.01, x.max() * 1.01)
     ax.set_ylim(y.min() * 1.02, y.max() * 1.02)

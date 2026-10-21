@@ -16,18 +16,52 @@ for _name in ("fontTools", "matplotlib"):
 
 MM = 1 / 25.4
 
+# Two themes share all plotting code. The matplotlib style file sets fonts/axes; this dict
+# holds the colours that scripts choose themselves (so they stay legible on a dark canvas).
+THEMES = {
+    "print": dict(
+        scale=1.0, fg="black", bg="white", muted="0.6", cmap="inferno_r", land="#e6e6e6",
+        land_edge="#9a9a9a", ref_line="#7272a1", fit_line="#c0392b", remap={}),
+    "duotone": dict(
+        scale=1.7, fg="#bebeef", bg="#1d1d24", muted="#5b5b7b", cmap="inferno", land="#2c2c3a",
+        land_edge="#5b5b7b", ref_line="#8686cb", fit_line="#fe7734",
+        remap={"#0072B2": "#5aa9e6", "#E69F00": "#f5c04a", "#009E73": "#3ddc97", "#CC79A7": "#e8a0c8",
+               "#D55E00": "#ff8c42", "#8c564b": "#d9a066", "#56B4E9": "#8fd0ff", "#000000": "#bebeef"}),
+}
+THEME = dict(THEMES["print"], name="print")
+
 
 def apply_style(style_path):
-    plt.style.use("default")
-    if style_path and os.path.exists(os.path.expanduser(style_path)):
-        plt.style.use(os.path.expanduser(style_path))
-    else:
+    """Apply a matplotlib style file and select the matching colour theme by file name."""
+    path = os.path.expanduser(style_path or "")
+    if not os.path.exists(path):
         raise FileNotFoundError(f"matplotlib style not found: {style_path}")
+    plt.style.use("default")
+    plt.style.use(path)
+    name = "duotone" if "duotone" in os.path.basename(path) else "print"
+    THEME.clear()
+    THEME.update(THEMES[name], name=name)
+    return name
+
+
+def tc(color):
+    """Theme-adjust a colour (identity for the print theme)."""
+    return THEME["remap"].get(color, color) if isinstance(color, str) else color
+
+
+def S(x):
+    """Scale a font size / marker size / line width for the current theme."""
+    return x * THEME["scale"]
 
 
 def fig_width(vis_cfg, columns="double"):
     mm = vis_cfg["double_column_mm" if columns == "double" else "single_column_mm"]
     return mm * MM
+
+
+def fig_height(vis_cfg, inches):
+    """Heights are authored for the 180 mm print layout; scale them with the width."""
+    return inches * vis_cfg["double_column_mm"] / 180.0
 
 
 def panel_labels(axes, start="A", **kwargs):
@@ -38,7 +72,7 @@ def panel_labels(axes, start="A", **kwargs):
         if not ax.get_visible():
             continue
         ax.text(-0.05, 1.08, letters[first + i], transform=ax.transAxes,
-                fontsize=9, fontweight="bold", va="bottom", ha="right", **kwargs)
+                fontsize=S(9), fontweight="bold", va="bottom", ha="right", **kwargs)
 
 
 def save_figure(fig, outputs, dpi=300):
@@ -51,7 +85,7 @@ def save_figure(fig, outputs, dpi=300):
 
 
 def density_cmap():
-    return ListedColormap(plt.get_cmap("inferno_r")(np.linspace(0.2, 1.0, 256)))
+    return ListedColormap(plt.get_cmap(THEME["cmap"])(np.linspace(0.2, 1.0, 256)))
 
 
 def hexbin_panel(ax, real, pred, units, gridsize=40, cmap=None):
@@ -71,10 +105,10 @@ def hexbin_panel(ax, real, pred, units, gridsize=40, cmap=None):
     hb = ax.hexbin(real, pred, gridsize=gridsize, mincnt=1, linewidths=0.1,
                    extent=(lo, hi, lo, hi), cmap=cmap or density_cmap(),
                    norm=LogNorm(vmin=1), zorder=3)
-    ax.plot([lo, hi], [lo, hi], ls="--", lw=0.8, color="#7272a1", zorder=2)
+    ax.plot([lo, hi], [lo, hi], ls="--", lw=0.8, color=THEME["ref_line"], zorder=2)
     slope, intercept = np.polyfit(real, pred, 1)
     xs = np.array([lo, hi])
-    ax.plot(xs, slope * xs + intercept, color="#c0392b", lw=1.2, alpha=0.8, zorder=4)
+    ax.plot(xs, slope * xs + intercept, color=THEME["fit_line"], lw=1.2, alpha=0.8, zorder=4)
     ax.set_xlim(lo, hi)
     ax.set_ylim(lo, hi)
     ax.set_aspect("equal", adjustable="box")
@@ -83,8 +117,8 @@ def hexbin_panel(ax, real, pred, units, gridsize=40, cmap=None):
 
     m = regression_metrics(real, pred)
     ax.text(0.97, 0.03, f"$R^2$ = {m['r2']:.2f}\nMAE = {m['mae']:.2f}\n$n$ = {m['n']}",
-            transform=ax.transAxes, va="bottom", ha="right", fontsize=6, zorder=5,
-            bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.75))
+            transform=ax.transAxes, va="bottom", ha="right", fontsize=S(6), zorder=5,
+            bbox=dict(boxstyle="round,pad=0.2", fc=THEME["bg"], ec="none", alpha=0.75))
     return hb
 
 

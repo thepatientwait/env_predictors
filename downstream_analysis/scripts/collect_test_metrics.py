@@ -3,8 +3,7 @@ import os
 
 import polars as pl
 
-from common.loaders import combo_frame, read_predictions
-from common.stats import bootstrap_ci, regression_metrics
+from common.metrics import prediction_metrics_table
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -15,28 +14,20 @@ OUTPUT = snakemake.output["metrics"]
 COMBOS = list(snakemake.params["combos"])
 TAXONOMIC = list(snakemake.params["taxonomic"])
 STATS = snakemake.params["stats"]
-
 TOLERANCE = 1e-6
+REPORTED = dict(zip(map(lambda c: (c["feature_type"], c["sub_type"], c["target"], c["model"]), COMBOS), TEST_METRICS))
+
+
+def check_against_upstream(combo, row):
+    """Warn if model_training reported a different R2 than we recompute."""
+    reported = pl.read_csv(REPORTED[(combo["feature_type"], combo["sub_type"], combo["target"], combo["model"])])["r2"][0]
+    row["r2_reported"] = reported
+    if reported is None or abs(reported - row["r2"]) > TOLERANCE:
+        logger.warning(f"{combo}: recomputed r2 {row['r2']:.6f} != reported {reported}")
 
 
 def main():
-    rows = []
-    for combo, results, upstream in zip(COMBOS, TEST_RESULTS, TEST_METRICS):
-        preds = read_predictions(results)
-        y, p = preds["real"].to_numpy(), preds["pred"].to_numpy()
-        row = {**combo, **regression_metrics(y, p),
-               **bootstrap_ci(y, p, STATS["n_bootstrap"], STATS["ci_level"], STATS["seed"])}
-
-        # sanity check against what model_training itself reported
-        reported = pl.read_csv(upstream)["r2"][0]
-        row["r2_reported"] = reported
-        if reported is None or abs(reported - row["r2"]) > TOLERANCE:
-            logger.warning(f"{combo}: recomputed r2 {row['r2']:.6f} != reported {reported}")
-        rows.append(row)
-
-    keys = ["feature_type", "sub_type", "target", "model"]
-    table = combo_frame(COMBOS, TAXONOMIC).join(pl.DataFrame(rows), on=keys, how="left")
-
+    table = prediction_metrics_table(COMBOS, TEST_RESULTS, TAXONOMIC, STATS, on_row=check_against_upstream)
     os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
     table.write_csv(OUTPUT)
     logger.info(f"wrote {OUTPUT} ({table.height} rows)")

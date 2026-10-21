@@ -32,17 +32,25 @@ downstream_analysis:
     seed: 42
 
   visualization:
-    style: "styles/publication.mplstyle"
-    formats: [pdf, svg, png]
     dpi: 300
-    # journal column widths in mm
-    single_column_mm: 85
-    double_column_mm: 180
     hexbin_gridsize: 40
     label_hist_bins: 20
     # temporal trend: only years with at least this many samples and from min_year on
     min_year: 2010
     min_samples_per_year: 10
+    # one output set per style; the figure path is results/figures/<style>/<name>.<ext>
+    # (widths: journal columns for print, slide width for duotone)
+    styles:
+      print:
+        style: "styles/publication.mplstyle"
+        formats: [pdf, svg, png]
+        single_column_mm: 85
+        double_column_mm: 180
+      duotone:
+        style: "styles/duotone_space.mplstyle"
+        formats: [png]
+        single_column_mm: 165
+        double_column_mm: 330
 
   resources:
     base_mem_mb: 4000

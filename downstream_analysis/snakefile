@@ -87,6 +87,7 @@ def _upstream(pattern_key, records, section):
     return [pattern.format(**r) for r in records]
 
 UP_TEST_RESULTS = _upstream("test_results", COMBOS, "final")
+UP_CV_RESULTS = _upstream("predictions", COMBOS, "grid_search")
 UP_TEST_METRICS = _upstream("test_metrics", COMBOS, "final")
 UP_LOGO_METRICS = _upstream("metrics", LOGO_COMBOS, "logo")
 UP_TRAIN = _upstream("train", COMBOS, "selected_features")
@@ -97,8 +98,18 @@ UP_METADATA = resolve_env_path(SHARED_MT["metadata"]["fully_wrangled"], ENV_ROOT
 OUT = dict(PATHS_OUT)  # relative to this directory
 FIG_DIR = OUT["figures_dir"]
 PUB_TABLE_DIR = OUT["publication_tables_dir"]
-FIG_FORMATS = CFG_VIS["formats"]
-STYLE = local_path(CFG_VIS["style"]).as_posix()
+STYLES = list(CFG_VIS["styles"])
+
+
+def vis_for(style):
+    """Visualization settings of one style (shared keys + per-style overrides)."""
+    return {**{k: v for k, v in CFG_VIS.items() if k != "styles"}, **CFG_VIS["styles"][style]}
+
+
+wildcard_constraints:
+    style = "|".join(STYLES),
+    ext   = "png|pdf|svg",
+
 
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor"]
@@ -108,6 +119,31 @@ PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_t
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
+
+# figure files: results/figures/<style>/<name>.<ext>, one job per file
+FIG_PATTERN = f"{FIG_DIR}/{{style}}/{{name}}.{{ext}}"
+
+
+def fig_out(name):
+    """Output pattern (style and ext are wildcards) of a figure rule."""
+    return f"{FIG_DIR}/{{style}}/{name}.{{ext}}"
+
+
+def fig_files(name):
+    """All concrete files requested for a figure (every style x its formats)."""
+    return [f"{FIG_DIR}/{st}/{name}.{ext}" for st in STYLES for ext in CFG_VIS["styles"][st]["formats"]]
+
+
+def table_files(name):
+    return [f"{PUB_TABLE_DIR}/{name}.{ext}" for ext in ("csv", "tex")]
+
+
+def style_file(wildcards):
+    return local_path(CFG_VIS["styles"][wildcards.style]["style"]).as_posix()
+
+
+def vis_params(wildcards):
+    return vis_for(wildcards.style)
 
 
 def top_prediction_files(wildcards=None):
@@ -123,14 +159,6 @@ def pred_fig_files(wildcards=None):
 
 def pred_table_files(wildcards=None):
     return [f for n in PRED_TABLES for f in table_files(n)]
-
-
-def fig_files(name):
-    return [f"{FIG_DIR}/{name}.{ext}" for ext in FIG_FORMATS]
-
-
-def table_files(name):
-    return [f"{PUB_TABLE_DIR}/{name}.{ext}" for ext in ("csv", "tex")]
 
 
 HOUSEKEEPING_DIRS = create_housekeeping_dirs(
@@ -199,6 +227,7 @@ rule tables:
 rule inventory:
     input:
         test_results = UP_TEST_RESULTS,
+        cv_results   = UP_CV_RESULTS,
         test_metrics = UP_TEST_METRICS,
         logo_metrics = UP_LOGO_METRICS,
         train        = UP_TRAIN,
@@ -245,6 +274,28 @@ rule collect_test_metrics:
         "scripts/collect_test_metrics.py"
 
 
+# metrics of the 10-fold CV predictions on the training partition (random folds: optimistic reference)
+rule collect_cv_metrics:
+    input:
+        inventory  = OUT["inventory_csv"],
+        cv_results = UP_CV_RESULTS,
+    output:
+        metrics    = OUT["cv_metrics_csv"]
+    params:
+        combos    = COMBOS,
+        taxonomic = TAXONOMIC_TYPES,
+        stats     = CFG_STATS,
+    threads: 1
+    retries: rule_resources("collect_test_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
+        runtime = rule_resources("collect_test_metrics")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/collect_cv_metrics.py"
+
+
 # leave-one-group-out performance for every group factor
 rule collect_logo_metrics:
     input:
@@ -270,6 +321,7 @@ rule collect_logo_metrics:
 rule score_models:
     input:
         test_metrics = OUT["test_metrics_csv"],
+        cv_metrics   = OUT["cv_metrics_csv"],
         logo_metrics = OUT["logo_metrics_csv"],
         inventory    = OUT["inventory_csv"],
     output:
@@ -315,9 +367,9 @@ rule fig_model_selection:
         scores        = OUT["model_scores_csv"],
         test_metrics  = OUT["test_metrics_csv"],
     output:
-        fig_files("model_selection")
+        fig_out("model_selection")
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -333,10 +385,11 @@ rule fig_hexbin_top_models:
     input:
         top_models   = OUT["top_models_csv"],
         test_results = UP_TEST_RESULTS,
+        cv_results   = UP_CV_RESULTS,
     output:
-        fig_files("hexbin_top_models")
+        fig_out("hexbin_top_models")
     params:
-        combos = COMBOS, style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        combos = COMBOS, style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -353,10 +406,11 @@ rule fig_hexbin_all_models:
     input:
         best_strategy = OUT["best_strategy_csv"],
         test_results  = UP_TEST_RESULTS,
+        cv_results    = UP_CV_RESULTS,
     output:
-        fig_files("hexbin_all_models")
+        fig_out("hexbin_all_models")
     params:
-        combos = COMBOS, style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        combos = COMBOS, style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -372,9 +426,9 @@ rule fig_label_distributions:
     input:
         metadata = UP_METADATA,
     output:
-        fig_files("label_distributions")
+        fig_out("label_distributions")
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -390,10 +444,11 @@ rule fig_logo_by_factor:
     input:
         logo_metrics = OUT["logo_metrics_csv"],
         test_metrics = OUT["test_metrics_csv"],
+        cv_metrics   = OUT["cv_metrics_csv"],
     output:
-        fig_files("logo_by_factor")
+        fig_out("logo_by_factor")
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        style = style_file, vis = vis_params, targets = TARGETS,
         scoring = CFG_SCORING, group_factors = GROUP_FACTORS,
     threads: 1
     retries: rule_resources("figures")["retries"]
@@ -441,11 +496,9 @@ rule fig_prediction_distributions:
         predictions = top_prediction_files,
         metadata    = UP_METADATA,
     output:
-        fig_files("prediction_distributions"),
-        table_files("prediction_summary"),
+        fig_out("prediction_distributions"),
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
-        stem = f"{PUB_TABLE_DIR}/prediction_summary",
+        style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -463,11 +516,9 @@ rule fig_latitude_relationship:
         predictions = top_prediction_files,
         metadata    = UP_METADATA,
     output:
-        fig_files("latitude_relationship"),
-        table_files("latitude_stats"),
+        fig_out("latitude_relationship"),
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
-        stem = f"{PUB_TABLE_DIR}/latitude_stats", stats = CFG_STATS,
+        style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -486,9 +537,9 @@ rule fig_prediction_maps:
         metadata    = UP_METADATA,
         land        = "assets/natural_earth/ne_110m_land.shp",
     output:
-        fig_files("prediction_maps"),
+        fig_out("prediction_maps"),
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
+        style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -506,11 +557,9 @@ rule fig_temporal_trend:
         predictions = top_prediction_files,
         metadata    = UP_METADATA,
     output:
-        fig_files("temporal_trend"),
-        table_files("temporal_trend"),
+        fig_out("temporal_trend"),
     params:
-        style = STYLE, vis = CFG_VIS, targets = TARGETS,
-        stem = f"{PUB_TABLE_DIR}/temporal_trend", stats = CFG_STATS,
+        style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -522,6 +571,68 @@ rule fig_temporal_trend:
         "scripts/fig_temporal_trend.py"
 
 
+# statistics tables of the predictions (style independent)
+# -------------------------------------------------------
+rule table_prediction_summary:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        table_files("prediction_summary")
+    params:
+        targets = TARGETS, vis = CFG_VIS, stem = f"{PUB_TABLE_DIR}/prediction_summary",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_prediction_summary.py"
+
+
+rule table_latitude_stats:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        table_files("latitude_stats")
+    params:
+        targets = TARGETS, vis = CFG_VIS, stem = f"{PUB_TABLE_DIR}/latitude_stats",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_latitude_stats.py"
+
+
+rule table_temporal_trend:
+    input:
+        top_models  = OUT["top_models_csv"],
+        predictions = top_prediction_files,
+        metadata    = UP_METADATA,
+    output:
+        table_files("temporal_trend")
+    params:
+        targets = TARGETS, vis = CFG_VIS, stem = f"{PUB_TABLE_DIR}/temporal_trend",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_temporal_trend.py"
+
+
 # publication tables (CSV + LaTeX booktabs)
 # -----------------------------------------
 rule publication_tables:
@@ -529,6 +640,7 @@ rule publication_tables:
         best_strategy = OUT["best_strategy_csv"],
         scores        = OUT["model_scores_csv"],
         test_metrics  = OUT["test_metrics_csv"],
+        cv_metrics    = OUT["cv_metrics_csv"],
         logo_metrics  = OUT["logo_metrics_csv"],
         metadata      = UP_METADATA,
     output:
@@ -554,7 +666,7 @@ rule run_manifest:
         tables  = [f for n in PUB_TABLES + PRED_TABLES for f in table_files(n)],
         top_models = OUT["top_models_csv"],
         predictions = top_prediction_files,
-        upstream = UP_TEST_RESULTS + UP_TEST_METRICS + UP_LOGO_METRICS + [UP_METADATA],
+        upstream = UP_TEST_RESULTS + UP_CV_RESULTS + UP_TEST_METRICS + UP_LOGO_METRICS + [UP_METADATA],
     output:
         manifest = OUT["run_manifest_json"]
     params:

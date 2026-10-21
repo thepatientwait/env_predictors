@@ -7,7 +7,7 @@ and only reads its outputs; nothing here trains a model.
 
 | Endpoint | Path |
 | --- | --- |
-| Figures (PDF, SVG, PNG) | `results/figures/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, prediction_distributions, latitude_relationship, temporal_trend, prediction_maps}.*` |
+| Figures: `print` (PDF, SVG, PNG) and `duotone` (slides, PNG) | `results/figures/<style>/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, prediction_distributions, latitude_relationship, temporal_trend, prediction_maps}.*` |
 | Publication tables (CSV + LaTeX booktabs) | `results/tables/publication/{model_performance, model_ranking, dataset_summary, logo_by_factor, prediction_summary, latitude_stats, temporal_trend}.{csv,tex}` |
 | Predictions for unlabelled samples | `results/predictions/<feature_type>/<sub_type>~<target>~<model>.csv` (`acc, value, real_or_pred`) |
 | Analysis tables | `results/tables/{inventory, test_metrics, logo_metrics, model_scores, best_strategy, top_models}.csv` |
@@ -59,6 +59,16 @@ snk -c4 figures        # or: tables
 
 Maps use `scripts/common/maps.py` (pyproj Robinson projection and the vendored Natural Earth 110m land
 layer in `assets/natural_earth/`, public domain), so they need neither cartopy nor network access.
+
+## Styles and train CV
+
+- Every figure is built once per style (`results/figures/<style>/<name>.<ext>`, one job per file).
+  Styles, widths and formats are set under `visualization.styles` in `config.yaml`; colours the scripts
+  choose themselves come from the theme dict in `scripts/common/plotting.py`.
+- "Train (10-fold CV)" comes from `model_training/grid_search/*.csv` (random k-fold on the training
+  partition; hyper-parameters were tuned on the same data). It is shown next to test and LOGO but is
+  **not** part of the score. The gap between it and Test/LOGO is the cost of group structure (samples
+  from the same bioproject are not independent).
 
 ## Caveats for interpreting the prediction figures
 

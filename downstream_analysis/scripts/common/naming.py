@@ -44,7 +44,7 @@ DOMAIN_COLORS = {"Marine": "#0072B2", "Ambiguous": "#009E73", "Terrestrial": "#8
 DOMAIN_ORDER = ["Marine", "Ambiguous", "Terrestrial"]
 DOMAIN_NAMES = {"marine": "Marine", "both": "Ambiguous", "terrestrial": "Terrestrial"}
 
-SCORE_COLORS = {"Test": "#0072B2", "LOGO": "#E69F00", "Final": "#009E73"}
+SCORE_COLORS = {"Train CV": "#999999", "Test": "#0072B2", "LOGO": "#E69F00", "Final": "#009E73"}
 
 
 def split_sub_type(feature_type, sub_type, taxonomic_types=("rank_relabund",)):

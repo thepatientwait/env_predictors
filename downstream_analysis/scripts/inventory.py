@@ -9,6 +9,7 @@ from log_config import configure_logger
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 TEST_RESULTS = list(snakemake.input["test_results"])
+CV_RESULTS = list(snakemake.input["cv_results"])
 TEST_METRICS = list(snakemake.input["test_metrics"])
 TRAIN = list(snakemake.input["train"])
 TEST_SEL = list(snakemake.input["test_sel"])
@@ -47,7 +48,7 @@ def main():
     logger.info(f"metadata ok: {len(accs)} samples")
 
     rows = []
-    for combo, results, metrics, train, test in zip(COMBOS, TEST_RESULTS, TEST_METRICS, TRAIN, TEST_SEL):
+    for combo, results, cv, metrics, train, test in zip(COMBOS, TEST_RESULTS, CV_RESULTS, TEST_METRICS, TRAIN, TEST_SEL):
         preds = read_predictions(results)
         if preds.height == 0:
             raise ValueError(f"{results}: no prediction rows")
@@ -57,11 +58,18 @@ def main():
 
         _require(metrics, pl.read_csv(metrics, n_rows=1), ["r2", "n_samples"])
 
+        # the CV predictions must cover exactly the training samples
+        cv_preds = read_predictions(cv)
+        train_accs = set(pl.read_csv(train, columns=["acc"])["acc"].to_list())
+        if set(cv_preds["acc"].to_list()) != train_accs:
+            raise ValueError(f"{cv}: accessions differ from the training table {train}")
+
         train_header = pl.read_csv(train, n_rows=0).columns
         _require(train, pl.read_csv(train, n_rows=0), ["acc", "target"])
         rows.append({
             **combo,
             "n_test_predictions": preds.height,
+            "n_cv_predictions": cv_preds.height,
             "n_train": _n_rows(train),
             "n_test": _n_rows(test),
             "n_features": len(train_header) - 2,   # minus acc and target
@@ -77,7 +85,7 @@ def main():
     inventory = combo_frame(COMBOS, TAXONOMIC).join(
         pl.DataFrame(rows).select(
             "feature_type", "sub_type", "target", "model",
-            "n_test_predictions", "n_train", "n_test", "n_features",
+            "n_test_predictions", "n_cv_predictions", "n_train", "n_test", "n_features",
         ),
         on=["feature_type", "sub_type", "target", "model"], how="left",
     ).with_columns(pl.lit(len(GROUP_FACTORS)).alias("n_logo_factors"))

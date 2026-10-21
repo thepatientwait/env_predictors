@@ -43,6 +43,7 @@ def model_performance():
         pl.col("strategy").alias("Strategy"),
         pl.col("n_features").alias("Features"),
         pl.col("n").alias("n test"),
+        pl.col("cv_r2").alias("Train CV R2"),
         pl.col("test_r2").alias("Test R2"),
         pl.col("test_r2_ci_low").alias("Test R2 CI low"),
         pl.col("test_r2_ci_high").alias("Test R2 CI high"),
@@ -53,7 +54,7 @@ def model_performance():
         pl.col("score").alias("Final score"),
     )
     tex = out.select(
-        "Target", "Feature set", "Features", "n test",
+        "Target", "Feature set", "Features", "n test", "Train CV R2",
         pl.struct(["Test R2", "Test R2 CI low", "Test R2 CI high"]).map_elements(
             lambda s: fmt_ci(s["Test R2"], s["Test R2 CI low"], s["Test R2 CI high"]), return_dtype=pl.Utf8).alias("Test R2 [95% CI]"),
         "MAE", "RMSE", "Pearson r", "LOGO R2", "Final score",
@@ -73,6 +74,7 @@ def model_ranking():
         pl.col("strategy").alias("Strategy"),
         pl.col("model").alias("Model"),
         pl.col("n_features").alias("Features"),
+        pl.col("cv_r2").alias("Train CV R2"),
         pl.col("test_r2").alias("Test R2"),
         pl.col("logo_r2").alias("LOGO R2"),
         pl.col("combined_r2").alias("Combined R2"),
