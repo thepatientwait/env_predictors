@@ -61,6 +61,20 @@ PATHS_FINAL       = MT_PATHS["final"]
 
 FILTERED_SAMPLES = resolve_env_path(PATHS_SHARED_METADATA["fully_wrangled"], ENV_ROOT)
 
+# species-level temperature (OGT) models
+CFG_OGT          = MT_CFG["ogt"]
+PATHS_OGT        = MT_PATHS["ogt"]
+SPECIES_FEATURES_DIR = resolve_env_path(PATHS_SHARED["species"]["features_dir"], ENV_ROOT)
+GLOBDB_LABELS    = resolve_env_path(PATHS_SHARED["species"]["globdb_labels"], ENV_ROOT)
+OGT_GENOMESPOT   = resolve_env_path(PATHS_SHARED["ogt"]["genomespot_tsv"], ENV_ROOT)
+OGT_SPREADSHEET  = resolve_env_path(PATHS_SHARED["ogt"]["spreadsheet"], ENV_ROOT)
+OGT_SETS         = CFG_OGT["feature_sets"]           # name -> list of species feature tables
+OGT_TARGETS      = CFG_OGT["targets"]
+
+
+def ogt_feature_files(wildcards):
+    return [(SPECIES_FEATURES_DIR / f"{table}.csv").as_posix() for table in OGT_SETS[wildcards.ogt_features]]
+
 
 # get config
 # ----------
@@ -183,6 +197,10 @@ rule all:
             PATHS_VIZ["pca_image"],
             zip_wildcards_dict,
             {'target': TARGETS}),
+        # species-level temperature models
+        # --------------------------------
+        expand(PATHS_OGT["evaluation_metrics"], ogt_features=list(OGT_SETS), ogt_target=OGT_TARGETS),
+        expand(PATHS_OGT["predictions"], ogt_features=list(OGT_SETS)),
         # ensemble
         # --------
 
@@ -458,3 +476,69 @@ rule importances:
         env("plots")
     script:
         'scripts/analysis/feature_importance.py'
+
+
+# species-level temperature (OGT, Tmin, Tmax) from genome features
+# ----------------------------------------------------------------
+# Labels from genomeSPOT + a curated spreadsheet, mapped to GlobDB genomes; random / phylum-grouped /
+# family-grouped CV and the genomeSPOT test set; final models predict every GlobDB species.
+wildcard_constraints:
+    ogt_features = "|".join(OGT_SETS),
+    ogt_target   = "|".join(OGT_TARGETS),
+
+
+rule ogt_labels:
+    input:
+        genomespot   = OGT_GENOMESPOT,
+        spreadsheet  = OGT_SPREADSHEET,
+        globdb_labels = GLOBDB_LABELS,
+    output:
+        labels = PATHS_OGT["labels"]
+    threads: 1
+    retries: CFG_RULE_RESOURCES["ogt"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("ogt")
+    script:
+        "scripts/ogt/labels.py"
+
+
+rule ogt_evaluate:
+    input:
+        labels   = PATHS_OGT["labels"],
+        features = ogt_feature_files,
+    output:
+        predictions = PATHS_OGT["evaluation_predictions"],
+        metrics     = PATHS_OGT["evaluation_metrics"],
+    params:
+        cfg = CFG_OGT
+    threads: CFG_RULE_RESOURCES["ogt"]["threads"]
+    retries: CFG_RULE_RESOURCES["ogt"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("ogt")
+    script:
+        "scripts/ogt/evaluate.py"
+
+
+rule ogt_predict:
+    input:
+        labels   = PATHS_OGT["labels"],
+        features = ogt_feature_files,
+    output:
+        predictions = PATHS_OGT["predictions"]
+    params:
+        cfg = CFG_OGT, targets = OGT_TARGETS
+    threads: CFG_RULE_RESOURCES["ogt"]["threads"]
+    retries: CFG_RULE_RESOURCES["ogt"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"] * 2, TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("ogt")
+    script:
+        "scripts/ogt/predict.py"

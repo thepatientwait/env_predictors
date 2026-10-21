@@ -56,8 +56,18 @@ numpy = "*"
 pyyaml = "*"
 tqdm = "*"
 
+# species-level temperature models (reads the labels spreadsheet with xlsx2csv)
+[feature.ogt.dependencies]
+python = "3.12.*"
+scikit-learn = "1.7.*"
+polars = "*"
+numpy = "*"
+xlsx2csv = "*"
+pyyaml = "*"
+
 [environments]
 default   = { solve-group = "all" }
 selection = { features = ["selection"], no-default-feature = true }
 train     = { features = ["train"],     no-default-feature = true }
 plots     = { features = ["plots"],     no-default-feature = true }
+ogt       = { features = ["ogt"],       no-default-feature = true }

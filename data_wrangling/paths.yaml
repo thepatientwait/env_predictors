@@ -70,4 +70,5 @@ data_wrangling:
       species_batch_config: "outputs/features/species/batches/config_batch_{batch_id}.json"
 
     ogt:
-      spreadsheet: "data/ogt/ogt_spore.xlsx"
+      spreadsheet: "data/ogt/ogt.xlsx"
+      genomespot_tsv: "data/ogt/genomespot_ogt.tsv"

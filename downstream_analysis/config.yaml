@@ -26,6 +26,11 @@ downstream_analysis:
       enabled: false
       alpha: 0.05
 
+  conformal:
+    levels: [0.8, 0.9, 0.95]
+    headline_level: 0.9
+    headline_factor: bioproject
+
   statistics:
     n_bootstrap: 1000
     ci_level: 0.95

@@ -38,6 +38,19 @@ model_training:
       other_color: "lightgrey"
       clip_percentile: 0.5   # axis limits from pooled 0.5-99.5 percentiles; set to null to show all points
 
+  # species-level growth temperature models (see scripts/ogt/)
+  ogt:
+    targets: [ogt, tmin, tmax]
+    # name -> species feature tables (data_wrangling/outputs/features/species/<table>.csv) concatenated by column
+    feature_sets:
+      genome_spot: [genome_spot]
+      nucleotide: [nucleotide]
+      genome_spot_nucleotide: [genome_spot, nucleotide]
+    n_estimators: 300
+    max_features: 1.0
+    cv_folds: 10
+    seed: 42
+
   resources:
     base_mem_mb: 50000
     base_runtime: "6h"
@@ -46,6 +59,10 @@ model_training:
     max_logo_threads: 20
 
   rule_resources:
+    ogt:
+      threads: 8
+      mem_mb: 32000
+      retries: 3
     feature_selection:
       base_threads: 20
       retries: 4

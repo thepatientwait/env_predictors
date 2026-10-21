@@ -41,6 +41,7 @@ SHARED_MT = config["shared"]["paths"]["model_training"]
 CFG_WORKFLOW = DS_CFG["workflow"]
 CFG_SCORING = DS_CFG["scoring"]
 CFG_STATS = DS_CFG["statistics"]
+CFG_CONFORMAL = DS_CFG["conformal"]
 CFG_VIS = DS_CFG["visualization"]
 CFG_RESOURCES = DS_CFG["resources"]
 CFG_RULE_RESOURCES = DS_CFG["rule_resources"]
@@ -90,6 +91,7 @@ UP_TEST_RESULTS = _upstream("test_results", COMBOS, "final")
 UP_CV_RESULTS = _upstream("predictions", COMBOS, "grid_search")
 UP_TEST_METRICS = _upstream("test_metrics", COMBOS, "final")
 UP_LOGO_METRICS = _upstream("metrics", LOGO_COMBOS, "logo")
+UP_LOGO_PRED = _upstream("predictions", LOGO_COMBOS, "logo")
 UP_TRAIN = _upstream("train", COMBOS, "selected_features")
 UP_TEST_SEL = _upstream("test", COMBOS, "selected_features")
 UP_METADATA = resolve_env_path(SHARED_MT["metadata"]["fully_wrangled"], ENV_ROOT).as_posix()
@@ -112,8 +114,8 @@ wildcard_constraints:
 
 
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
-           "label_distributions", "logo_by_factor"]
-PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor"]
+           "label_distributions", "logo_by_factor", "conformal"]
+PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
 # figures / tables that need predictions for the selected top models (known only after select_models)
 PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend"]
@@ -339,6 +341,30 @@ rule score_models:
         "scripts/score_models.py"
 
 
+# conformal prediction intervals: coverage / width under random vs group-aware calibration
+rule conformal_coverage:
+    input:
+        cv_results       = UP_CV_RESULTS,
+        test_results     = UP_TEST_RESULTS,
+        logo_predictions = UP_LOGO_PRED,
+        metadata         = UP_METADATA,
+        inventory        = OUT["inventory_csv"],
+    output:
+        coverage = OUT["conformal_csv"]
+    params:
+        combos = COMBOS, logo_combos = LOGO_COMBOS, group_factors = GROUP_FACTORS,
+        levels = CFG_CONFORMAL["levels"], taxonomic = TAXONOMIC_TYPES,
+    threads: 1
+    retries: rule_resources("collect_logo_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
+        runtime = rule_resources("collect_logo_metrics")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/conformal_coverage.py"
+
+
 # best (aggregate, weight) per feature type, then the top model per target
 checkpoint select_models:
     input:
@@ -438,6 +464,25 @@ rule fig_label_distributions:
         env("plots")
     script:
         "scripts/fig_label_distributions.py"
+
+
+rule fig_conformal:
+    input:
+        coverage = OUT["conformal_csv"],
+    output:
+        fig_out("conformal")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS,
+        level = CFG_CONFORMAL["headline_level"], factor = CFG_CONFORMAL["headline_factor"],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_conformal.py"
 
 
 rule fig_logo_by_factor:
@@ -642,6 +687,7 @@ rule publication_tables:
         test_metrics  = OUT["test_metrics_csv"],
         cv_metrics    = OUT["cv_metrics_csv"],
         logo_metrics  = OUT["logo_metrics_csv"],
+        conformal     = OUT["conformal_csv"],
         metadata      = UP_METADATA,
     output:
         [f for n in PUB_TABLES for f in table_files(n)]

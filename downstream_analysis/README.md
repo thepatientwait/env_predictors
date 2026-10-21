@@ -70,6 +70,24 @@ layer in `assets/natural_earth/`, public domain), so they need neither cartopy n
   **not** part of the score. The gap between it and Test/LOGO is the cost of group structure (samples
   from the same bioproject are not independent).
 
+## Conformal prediction (what the intervals mean)
+
+`conformal_coverage` turns prediction errors into prediction intervals with a *guaranteed* coverage
+(split conformal prediction): take the absolute errors `|y - yhat|` on a calibration set, let `q` be their
+`ceil((n+1)*0.9)`-th smallest value, and report `yhat +- q`. Then 90 % of new samples fall inside the
+interval **provided they behave like the calibration samples** (exchangeability). That proviso is the point:
+
+| calibration residuals | evaluated on | what it shows |
+| --- | --- | --- |
+| random 10-fold CV | test partition / unseen bioprojects | random CV is over-optimistic: intervals under-cover |
+| per-domain quantiles (Mondrian) | test | does conditioning on domain help? |
+| leave-one-group-out (LOGO) | unseen groups, test | group-aware calibration restores coverage (wider intervals) |
+
+The table is `results/tables/conformal_coverage.csv` (levels 0.8/0.9/0.95); `fig_conformal` plots coverage
+and width at the headline level. Interval width is also a second, more honest ranking of feature sets than
+R2. Not implemented yet: locally-weighted intervals (width scaled by the forest's tree spread) and
+covariate-shift-weighted calibration for the unlabelled-sample predictions.
+
 ## Caveats for interpreting the prediction figures
 
 - Predictions for unlabelled samples are extrapolations: they are shrunk towards the training

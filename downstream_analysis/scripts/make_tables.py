@@ -14,6 +14,7 @@ BEST = snakemake.input["best_strategy"]
 SCORES = snakemake.input["scores"]
 TEST = snakemake.input["test_metrics"]
 LOGO = snakemake.input["logo_metrics"]
+CONFORMAL = snakemake.input["conformal"]
 METADATA = snakemake.input["metadata"]
 OUT_DIR = snakemake.params["out_dir"]
 TARGETS = list(snakemake.params["targets"])
@@ -127,7 +128,27 @@ def logo_by_factor():
                 "tab:logo_by_factor", digits=2)
 
 
+def conformal_coverage():
+    cov = add_labels(pl.read_csv(CONFORMAL)).filter(pl.col("level") == 0.9)
+    key = lambda cal, ev: cov.filter((pl.col("calibration") == cal) & (pl.col("evaluation") == ev))
+    cols = ["feature_type", "sub_type", "target", "model"]
+    out = None
+    for name, (cal, ev) in {"CV->test": ("cv", "test"), "CV(domain)->test": ("cv_domain", "test"),
+                            "CV->new bioproject": ("cv", "logo:bioproject"),
+                            "LOBO->new bioproject": ("logo_loo:bioproject", "logo:bioproject")}.items():
+        part = key(cal, ev).select(cols + ["feature_label", pl.col("coverage").alias(f"Coverage {name}"),
+                                           pl.col("width").alias(f"Width {name}")])
+        out = part if out is None else out.join(part.drop("feature_label"), on=cols, how="left")
+    out = target_order(out.with_columns(pl.lit(0.0).alias("score"))).drop("score")
+    out = out.select(pl.col("target").replace(TARGET_LABELS).alias("Target"), pl.col("feature_label").alias("Feature set"),
+                     *[c for c in out.columns if c.startswith(("Coverage", "Width"))])
+    write_table(out, f"{OUT_DIR}/conformal_coverage",
+                "Coverage and width of 90\\% conformal intervals: calibrated on random-CV residuals, or on leave-one-bioproject-out (LOBO) residuals.",
+                "tab:conformal_coverage", digits=2)
+
+
 def main():
+    conformal_coverage()
     model_performance()
     model_ranking()
     dataset_summary()

@@ -60,3 +60,9 @@ model_training:
     final:
       test_results: "test/results/{feature_type}/{sub_type}~{target}~{model}.csv"
       test_metrics: "test/metrics/{feature_type}/{sub_type}~{target}~{model}.csv"
+
+    ogt:
+      labels: "data/ogt/labels.csv"
+      evaluation_predictions: "results/ogt/evaluation/{ogt_features}~{ogt_target}_predictions.csv"
+      evaluation_metrics: "results/ogt/evaluation/{ogt_features}~{ogt_target}_metrics.csv"
+      predictions: "results/ogt/predictions/{ogt_features}.csv"
