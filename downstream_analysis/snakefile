@@ -119,7 +119,7 @@ wildcard_constraints:
 
 
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
-           "label_distributions", "logo_by_factor", "conformal"]
+           "label_distributions", "logo_by_factor", "conformal", "validation_ladder"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
 if NICHE_ON:
     FIGURES.append("niche")
@@ -128,7 +128,7 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -484,6 +484,68 @@ rule fig_label_distributions:
         env("plots")
     script:
         "scripts/fig_label_distributions.py"
+
+
+# metadata-only baselines (mean / domain / organism / geography random forest)
+rule baselines:
+    input:
+        metadata = UP_METADATA,
+    output:
+        baselines = OUT["baselines_csv"]
+    params:
+        targets = TARGETS, seed = CFG_STATS["seed"],
+    threads: 8
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/baselines.py"
+
+
+rule fig_validation_ladder:
+    input:
+        cv        = OUT["cv_metrics_csv"],
+        test      = OUT["test_metrics_csv"],
+        logo      = OUT["logo_metrics_csv"],
+        baselines = OUT["baselines_csv"],
+    output:
+        fig_out("validation_ladder")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS,
+        factors = [f for f in GROUP_FACTORS if f != "domain"],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_validation_ladder.py"
+
+
+rule fig_error_analysis:
+    input:
+        top_models       = OUT["top_models_csv"],
+        logo_predictions = UP_LOGO_PRED,
+        metadata         = UP_METADATA,
+    output:
+        fig_out("error_analysis")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS,
+        factor = CFG_CONFORMAL["headline_factor"], logo_combos = LOGO_COMBOS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_error_analysis.py"
 
 
 rule fig_conformal:
