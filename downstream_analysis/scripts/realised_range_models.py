@@ -35,11 +35,18 @@ for r, prefix in zip(["domain", "phylum", "class", "order", "family", "genus"], 
     tax = tax.with_columns(pl.col("taxonomy").str.extract(rf"{prefix}__([^;]*)").alias(r))
 
 
+MIN_PREV = float(CFG["range_models"].get("model_min_prevalence", 0.05))
+
+
 def load(tables, accs):
     frames = []
     for path in tables:
-        frames.append(pl.scan_csv(path, infer_schema_length=10000).filter(pl.col("acc").is_in(accs))
-                      .with_columns(pl.exclude("acc").cast(pl.Float32, strict=False)).collect())
+        f = (pl.scan_csv(path, infer_schema_length=10000, schema_overrides={"acc": pl.Utf8}).filter(pl.col("acc").is_in(accs))
+             .with_columns(pl.exclude("acc").cast(pl.Float32, strict=False)).collect())
+        if f.width > 3000:      # annotation tables: drop rare columns (decided on these species only; no label involved)
+            keep = [c for c in f.columns if c == "acc" or (f[c] > 0).mean() >= MIN_PREV]
+            f = f.select(keep)
+        frames.append(f)
     df = frames[0]
     for o in frames[1:]:
         df = df.join(o.drop(list((set(df.columns) & set(o.columns)) - {"acc"})), on="acc", how="inner")
@@ -66,6 +73,7 @@ def forest(n_features):
                                  min_samples_leaf=3, n_jobs=THREADS, random_state=SEED)
 
 
+os.makedirs(os.path.dirname(snakemake.output["metrics"]), exist_ok=True)
 sup = tax.filter(pl.col("supported") & pl.col("ogt_pred").is_not_null()).drop_nulls(list(TARGETS.values()))
 sup = sup.with_columns(pl.col("family").fill_null("NA"))
 logger.info(f"{sup.height} supported species with genomes")
@@ -77,6 +85,8 @@ for set_name, tables in SETS.items():
     d = sup.join(feats, on="acc", how="inner").sort("acc")
     names = [c for c in feats.columns if c != "acc"]
     X = d.select(names).to_numpy()
+    d = d.select([c for c in d.columns if c not in names])
+    del feats
     fam = d["family"].to_numpy()
     folds = list(GroupKFold(int(CFG["range_models"]["cv_folds"])).split(d, groups=fam))
     logger.info(f"[{set_name}] {d.height} species x {len(names)} features")
@@ -92,6 +102,7 @@ for set_name, tables in SETS.items():
                             "mae": float(np.mean(np.abs(y - pred))), "n_features": len(names)})
         cv_rows.append(pl.DataFrame({"acc": d["acc"], "taxonomy": d["taxonomy"], "feature_set": set_name, "target": tname,
                                      "real": y, "pred": p, "pred_taxonomy": pt, "pred_optimum": po}))
+        pl.DataFrame(metrics).write_csv(snakemake.output["metrics"])      # keep finished work if a later set fails
         logger.info(f"[{set_name}] {tname}: R2 genome {r2(y, p):.3f} | taxonomy-only {r2(y, pt):.3f} | optimum-only {r2(y, po):.3f}")
     # refit on all supported species and predict every species with features
     if CFG["range_models"]["predict_all"] and set_name in CFG["range_models"]["predict_all_sets"]:
@@ -103,7 +114,6 @@ for set_name, tables in SETS.items():
             out = out.with_columns(pl.Series(f"pred_{tname}", m.predict(F.select(names).to_numpy())))
         pred_all[set_name] = out.join(tax.select("acc", "taxonomy", "realised_n_samples", "supported"), on="acc", how="left")
 
-os.makedirs(os.path.dirname(snakemake.output["metrics"]), exist_ok=True)
 pl.DataFrame(metrics).write_csv(snakemake.output["metrics"])
 pl.concat(cv_rows).write_csv(snakemake.output["cv_predictions"])
 if pred_all:

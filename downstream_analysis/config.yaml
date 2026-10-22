@@ -57,6 +57,7 @@ downstream_analysis:
       cv_folds: 5
       n_estimators: 100
       min_prevalence: 0.01
+      model_min_prevalence: 0.05          # annotation columns used by the forests (shared by >= 5 % of supported species)
       feature_sets:                       # name -> species tables; annotation tables are built for supported species only
         genome_spot_nucleotide: [genome_spot, nucleotide]
         kegg: [kegg]
