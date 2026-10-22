@@ -1,4 +1,17 @@
 shared:
+  # Test subset: ONE switch for all three workflows that restricts the experiment to a handful of combinations
+  # (targets x feature type x aggregation~weighting / taxonomic rank) so the whole pipeline can be exercised quickly.
+  #   snakemake --config test_subset=true      (or set enabled: true here)
+  # Off = the full experiment: every target, every feature set found on disk.
+  test_subset:
+    enabled: false
+    targets: [ph, temp, oxy]
+    feature_sets:            # feature type -> sub-type (<aggregation>~<weighting>, or a rank for rank_relabund)
+      eggnog: geometric_mean~abundance
+      genome_spot: arithmetic_mean~sqrt_abundance
+      kegg: geometric_mean~abundance
+      nucleotide: geometric_mean~abundance
+      rank_relabund: genus
   paths:
     model_training:
       metadata:

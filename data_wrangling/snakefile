@@ -27,7 +27,7 @@ ENV_ROOT = LOCAL_ROOT.parent
 sys.path.insert(0, str(LOCAL_ROOT))
 sys.path.insert(0, str(ENV_ROOT))
 
-from helpers import create_housekeeping_dirs, pixi_env, resolve_env_path, resolve_local_path
+from helpers import create_housekeeping_dirs, get_test_subset, pixi_env, resolve_env_path, resolve_local_path
 from workflow_helpers import create_batches, create_file_mapping, get_domain_map, get_mem_mb, get_runtime
 
 # one pixi environment per group of similar rules (see pixi.toml)
@@ -249,19 +249,26 @@ HOUSEKEEPING_DIRS = create_housekeeping_dirs(
 
 # feature collections
 # For aggregated features
-AGGREGATED_FEATURES = expand(str(FEATURES / '{feature_type}' / '{agg}~{weight}.csv'),
-                            feature_type=AGG_FEATURE_TYPES,
-                            agg=AGGREGATION_METHODS,
-                            weight=WEIGHTING_STRATEGIES)
+TEST_SUBSET = get_test_subset(config)      # --config test_subset=true: only the pinned feature sets are built
+_pins = TEST_SUBSET["feature_sets"] if TEST_SUBSET else None
 
-# For non-aggregated features (when you update taxonomic_features to use wildcards)
-NON_AGGREGATED_FEATURES = expand(SAMPLE_RANK_RELABUND,
-                                 rank=TAXONOMIC_LEVELS)
+if _pins is None:
+    AGGREGATED_FEATURES = expand(str(FEATURES / '{feature_type}' / '{agg}~{weight}.csv'),
+                                feature_type=AGG_FEATURE_TYPES,
+                                agg=AGGREGATION_METHODS,
+                                weight=WEIGHTING_STRATEGIES)
+    _ranks = TAXONOMIC_LEVELS
+else:
+    AGGREGATED_FEATURES = [str(FEATURES / ft / f"{sub}.csv") for ft, sub in _pins.items() if ft in AGG_FEATURE_TYPES]
+    _ranks = [_pins["rank_relabund"]] if "rank_relabund" in _pins else []
+
+# For non-aggregated features
+NON_AGGREGATED_FEATURES = expand(SAMPLE_RANK_RELABUND, rank=_ranks)
 # Add single-file features
-NON_AGGREGATED_FEATURES.extend([
-    str(SAMPLE_KEGG_MODULES),
-    str(SAMPLE_KEGG_PATHWAYS),
-])
+if _pins is None or "kegg_modules" in _pins:
+    NON_AGGREGATED_FEATURES.append(str(SAMPLE_KEGG_MODULES))
+if _pins is None or "kegg_pathways" in _pins:
+    NON_AGGREGATED_FEATURES.append(str(SAMPLE_KEGG_PATHWAYS))
 
 # feature mapping
 FULL_SPECIES_FEATURE_MAP = {

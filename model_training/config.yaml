@@ -1,19 +1,14 @@
 model_training:
   workflow:
+    # the full experiment. The shared `test_subset` switch (paths.shared.yaml) overrides targets and
+    # feature_sets with a small pinned selection for quick end-to-end tests.
     targets:
       - ph
-      # - temp
+      - temp
       - oxy
     # which feature sets (sub-types) enter the workflow: "all" discovers every
     # <feature_type>/<sub_type>.csv; a mapping pins specific sub-types per type.
-    feature_sets:
-      eggnog: geometric_mean~abundance
-      genome_spot: arithmetic_mean~sqrt_abundance
-      kegg: geometric_mean~abundance
-      nucleotide: geometric_mean~abundance
-      rank_relabund: genus
-    # opt-in targets: not in `rule all`; run with `snakemake extra_targets` or `--config with_extra_targets=true`
-    extra_targets: [temp]
+    feature_sets: all
     group_factors:
       - domain
       # - realm

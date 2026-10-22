@@ -1,7 +1,7 @@
 # Analysis steps: what each step does and why
 
 This document walks through the analyses in the order the data flows. File and rule names are given so every
-statement can be checked against the code. Numbers quoted are from the current subset (random forests;
+statement can be checked against the code. Numbers quoted are from the test subset (random forests;
 targets pH and oxygen; five pinned feature sets) and will change when the features are recomputed.
 
 ## 0. Layout and how to run things
@@ -24,13 +24,13 @@ Snakemake builds what you ask for. `rule all` is what you get with no target. An
   writes a batch config JSON, and launches the nested species-feature workflow on just those genomes, writing to
   `outputs/test_features/`. It exercises the whole chain (tRNAscan-SE, barrnap, k-mer counting, GenomeSPOT, merge) in
   minutes, so problems show up before the 62 real batches (`run_species_feature_batches`) are launched.
-* **`extra_targets`** (model_training) follows the same idea for targets that are not part of the default run.
-  `workflow.extra_targets: [temp]` in `model_training/config.yaml` lists them. `snakemake extra_targets` builds
-  exactly those targets for the pinned feature sets (models, LOGO/LOGI, importances, gridded experiment). The
-  feature-set subset is unchanged.
-* **`--config with_extra_targets=true`** is the switch version: it appends the extra targets to the target list,
-  so `rule all` (model_training) or the whole figure/table set (downstream_analysis) includes them, e.g.
-  `snakemake -c4 --config with_extra_targets=true`. Without it nothing changes.
+* **`test_subset`** (all three workflows) is the one switch for quick end-to-end tests. Off (default) = the full
+  experiment: every target (`ph`, `temp`, `oxy`) and every feature type x aggregation x weighting (and every
+  taxonomic rank) found on disk. On = only the combinations pinned in `paths.shared.yaml: shared.test_subset`
+  (targets plus one sub-type per feature type). Enable it with `snakemake --config test_subset=true` in
+  `data_wrangling` (builds only the pinned feature tables), `model_training` and `downstream_analysis`
+  (models, metrics and figures for the pinned combinations), or set `shared.test_subset.enabled: true` to make it
+  permanent. Use the same setting in all three, otherwise downstream looks for models that were not trained.
 * Boolean analysis switches in `downstream_analysis/config.yaml`: `workflow.gridded`, `workflow.ogt`, `workflow.niche`
   (each needs the corresponding `model_training` outputs).
 

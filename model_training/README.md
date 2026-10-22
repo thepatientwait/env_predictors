@@ -5,7 +5,7 @@ ensembles, diagnostic figures, and (below) species-level temperature models and 
 Final results, model comparison and publication figures live in `../downstream_analysis`.
 
 Run with `pixi run --frozen snakemake -c8` from this directory (see the top-level README for environments).
-`config.yaml: workflow.feature_sets` pins the feature sets that are modelled (`"all"` discovers every table).
+By default every target and every feature table on disk is modelled. `--config test_subset=true` (definition in `../paths.shared.yaml`) restricts this to a few pinned combinations for quick tests.
 
 ## Species-level temperature (OGT, Tmin, Tmax): `scripts/ogt/`
 

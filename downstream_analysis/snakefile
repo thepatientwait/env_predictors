@@ -26,6 +26,7 @@ sys.path.insert(0, str(ENV_ROOT))
 from helpers import (
     create_housekeeping_dirs,
     discover_feature_sets,
+    get_test_subset,
     pixi_env,
     resolve_env_path,
     resolve_local_path,
@@ -71,16 +72,14 @@ def _inherit(key):
     override = CFG_WORKFLOW.get(key)
     return override if override is not None else MT_CFG["workflow"][key]
 
-TARGETS = list(_inherit("targets"))
-# opt-in targets of model_training (e.g. temperature): `snakemake --config with_extra_targets=true`
-if config.get("with_extra_targets"):
-    TARGETS += [t for t in MT_CFG["workflow"].get("extra_targets", []) if t not in TARGETS]
+TEST_SUBSET = get_test_subset(config)     # the same shared switch as model_training: --config test_subset=true
+TARGETS = list(TEST_SUBSET["targets"] if TEST_SUBSET else _inherit("targets"))
 GROUP_FACTORS = _inherit("group_factors")
 MODELS = CFG_WORKFLOW["models"]
 TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
 
 FEATURES_ROOT = resolve_env_path(SHARED_MT["features"]["sample_dir"], ENV_ROOT)
-FEATURE_SETS = discover_feature_sets(FEATURES_ROOT, _inherit("feature_sets"))
+FEATURE_SETS = discover_feature_sets(FEATURES_ROOT, TEST_SUBSET["feature_sets"] if TEST_SUBSET else _inherit("feature_sets"))
 
 # one record per trained model; every collect rule gets its inputs in this order
 COMBOS = [

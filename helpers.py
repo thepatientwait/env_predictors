@@ -126,6 +126,22 @@ def create_housekeeping_dirs(
     return dirs
 
 
+def _as_bool(value):
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
+def get_test_subset(config):
+    """The shared test-subset definition if it is switched on, else None.
+
+    Switched on by `--config test_subset=true` or `shared.test_subset.enabled: true` (paths.shared.yaml).
+    """
+    sub = config.get("shared", {}).get("test_subset", {}) or {}
+    enabled = _as_bool(config["test_subset"]) if "test_subset" in config else _as_bool(sub.get("enabled", False))
+    return sub if enabled else None
+
+
 def discover_feature_sets(features_root, selection="all"):
     """Return a deterministic, sorted list of (feature_type, sub_type) tuples.
 
