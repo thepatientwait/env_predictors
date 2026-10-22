@@ -59,9 +59,11 @@ def taxonomy_predict(train, test, col):
     return pred
 
 
-def forest():
-    return RandomForestRegressor(n_estimators=int(CFG["range_models"]["n_estimators"]), max_features=0.33,
-                                 min_samples_leaf=2, n_jobs=THREADS, random_state=SEED)
+def forest(n_features):
+    """Wide annotation tables (thousands of columns) use far fewer candidate features per split to stay tractable."""
+    mf = 0.33 if n_features < 2000 else min(0.33, 300 / n_features)
+    return RandomForestRegressor(n_estimators=int(CFG["range_models"]["n_estimators"]), max_features=mf, max_samples=0.5,
+                                 min_samples_leaf=3, n_jobs=THREADS, random_state=SEED)
 
 
 sup = tax.filter(pl.col("supported") & pl.col("ogt_pred").is_not_null()).drop_nulls(list(TARGETS.values()))
@@ -82,7 +84,7 @@ for set_name, tables in SETS.items():
         y = d[col].to_numpy()
         p = np.empty(len(y)); pt = np.empty(len(y)); po = np.empty(len(y))
         for tr, te in folds:
-            p[te] = forest().fit(X[tr], y[tr]).predict(X[te])
+            p[te] = forest(len(names)).fit(X[tr], y[tr]).predict(X[te])
             pt[te] = taxonomy_predict(d[tr.tolist()], d[te.tolist()], col)
             po[te] = LinearRegression().fit(d["ogt_pred"].to_numpy()[tr, None], y[tr]).predict(d["ogt_pred"].to_numpy()[te, None])
         for model, pred in ((f"genome:{set_name}", p), ("taxonomy_only", pt), ("genome_optimum_only", po)):
@@ -97,7 +99,7 @@ for set_name, tables in SETS.items():
         F = load(paths, everyone["acc"].to_list())
         out = F.select("acc")
         for tname, col in TARGETS.items():
-            m = forest().fit(X, d[col].to_numpy())
+            m = forest(len(names)).fit(X, d[col].to_numpy())
             out = out.with_columns(pl.Series(f"pred_{tname}", m.predict(F.select(names).to_numpy())))
         pred_all[set_name] = out.join(tax.select("acc", "taxonomy", "realised_n_samples", "supported"), on="acc", how="left")
 

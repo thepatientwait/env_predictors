@@ -164,11 +164,27 @@ keeps the 5,790 temperature-labelled genomes, drops features present in fewer th
 same schemes (random, family-grouped, genomeSPOT test) as the genome-feature sets and appear in the OGT figures.
 They cannot predict all 306k genomes yet because their tables only cover labelled genomes (`OGT_PREDICT_SETS`).
 
-## 10. Pending and planned
+## 10. Predicting the realised temperature range from the genome
+
+`realised_range_models` (on demand: `snakemake results/niche/range_models_metrics.csv`, config `niche.range_models`).
+Question: does the genome carry the information that determines where a species is found, or only its lab optimum?
+* **Targets**: realised q05 / q50 / q95 of each well supported species (>= 20 samples, >= 3 bioprojects) from the
+  taxonomic sample-temperature model.
+* **Predictors** (one genome per species string): `genome_spot_nucleotide`, plus KEGG and eggNOG tables for the
+  supported species (`niche_annotation_table`; features present in < 1 % of species dropped; an optional
+  `annotation_subsets` list restricts them, e.g. to the COG/KO subset selected in the bioRxiv paper).
+* **Validation**: family-grouped 5-fold CV. Reference models: taxonomy-only (nearest rank with training members) and
+  `genome_optimum_only` (linear fit of the realised value on the genome-predicted optimum: how far the fundamental
+  niche alone explains the realised one).
+* **Outputs**: `results/niche/range_models_metrics.csv`, `..._cv_predictions.csv`, and
+  `predicted_realised_ranges.csv` (every species with a genome: predicted q05/q50/q95, ready to use in other projects).
+* **Interpretation**: if the genome models beat both references, the derived ranges are genomically supported, not
+  just a property of where samples happened to be taken.
+
+## 11. Pending and planned
 
 * Recompute everything after the `sample_wise_features` fix and (optionally) with `use_version: v2` species tables.
-* Prediction of realised ranges (temperature, oxygen) from genomes,
-  with the paper's selected COG/KO subset; oxygen labels from Koldaeva & Szollosi (bioRxiv 10.64898/2026.06.29.735159).
+* Realised ranges for oxygen (needs a taxonomic oxygen model for species occurrence) and the paper's COG/KO subset; oxygen labels from Koldaeva & Szollosi (bioRxiv 10.64898/2026.06.29.735159).
   Data: Zenodo 10.5281/zenodo.21018005 (`data_aerob.tar.gz` 6.5 GB, `data_ogt.tar.gz` 5.6 GB,
   `data_preparation.tar.gz` 0.3 GB with the GTDB metadata; the sandbox has no network, so these must be downloaded
   outside it, e.g. `wget https://zenodo.org/api/records/21018005/files/data_aerob.tar.gz/content`).

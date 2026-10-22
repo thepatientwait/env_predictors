@@ -6,7 +6,9 @@ Streams the ~10 GB long annotation file once. Features present in < min_prevalen
 """
 import os
 
+import numpy as np
 import polars as pl
+from scipy import sparse
 
 from log_config import configure_logger
 
@@ -25,9 +27,21 @@ if subset:
     feats = [t.strip(",") for t in txt if t.strip(",") and t != "feature"]
     long = long.filter(pl.col(COL).is_in(feats))
     logger.info(f"restricted to {len(feats)} listed features")
-keep = (long.group_by(COL).agg(pl.col("acc").n_unique().alias("n_g")).filter(pl.col("n_g") >= float(snakemake.params["min_prevalence"]) * n)[COL])
-wide = (long.filter(pl.col(COL).is_in(keep)).group_by("acc", COL).agg(pl.col("count").sum())
-        .pivot(on=COL, index="acc", values="count").fill_null(0.0).sort("acc"))
-logger.info(f"{wide.height} genomes x {wide.width - 1} features")
+keep = (long.group_by(COL).agg(pl.col("acc").n_unique().alias("n_g")).filter(pl.col("n_g") >= float(snakemake.params["min_prevalence"]) * n)[COL]).sort().to_list()
+logger.info(f"{len(keep)} features kept")
+# memory-light pivot: integer codes -> sparse matrix -> dense row chunks written to CSV
+long = long.filter(pl.col(COL).is_in(pl.Series(keep).implode()))
+acc_list = sorted(long["acc"].unique().to_list())
+rows = long["acc"].replace_strict(acc_list, list(range(len(acc_list))), return_dtype=pl.Int32).to_numpy()
+cols = long[COL].replace_strict(keep, list(range(len(keep))), return_dtype=pl.Int32).to_numpy()
+vals = long["count"].to_numpy()
+del long
+X = sparse.coo_matrix((vals, (rows, cols)), shape=(len(acc_list), len(keep)), dtype=np.float32).tocsr()   # duplicates are summed
+del rows, cols, vals
 os.makedirs(os.path.dirname(snakemake.output["table"]), exist_ok=True)
-wide.write_csv(snakemake.output["table"])
+with open(snakemake.output["table"], "w") as fh:
+    fh.write("acc," + ",".join(keep) + "\n")
+    for start in range(0, len(acc_list), 2000):
+        block = X[start:start + 2000].toarray()
+        pl.DataFrame(block, schema=keep).insert_column(0, pl.Series("acc", acc_list[start:start + 2000])).write_csv(fh, include_header=False)
+logger.info(f"{len(acc_list)} genomes x {len(keep)} features")
