@@ -121,7 +121,7 @@ rule barrnap:
     shell:
         """
         zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
-            | barrnap -q -k {params.kingdom} -o {output.fasta} > /dev/null
+            | barrnap -q -k {params.kingdom} -o {output.fasta} /dev/stdin > /dev/null
         touch {output.fasta}
         """
 
