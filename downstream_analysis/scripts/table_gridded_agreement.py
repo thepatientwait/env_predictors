@@ -6,6 +6,10 @@ import polars as pl
 from common.loaders import load_top_predictions
 from common.naming import TARGET_LABELS
 from common.tables import write_table
+import os
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 TARGETS = list(snakemake.params["targets"])
 meta = pl.read_csv(snakemake.input["metadata"], infer_schema_length=10000)

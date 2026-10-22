@@ -2,6 +2,10 @@
 import polars as pl
 
 from common.tables import write_table
+import os
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 cfg = snakemake.params["cfg"]
 niche = pl.read_csv(snakemake.input["niche"]).filter(pl.col("disagrees"))

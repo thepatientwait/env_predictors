@@ -4,6 +4,9 @@ import os
 import polars as pl
 
 from common.loaders import combo_frame
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 combos = list(snakemake.params["combos"])
 rows = []

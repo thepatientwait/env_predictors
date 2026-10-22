@@ -3,6 +3,10 @@ import polars as pl
 
 from common.naming import TARGET_LABELS
 from common.tables import write_table
+import os
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 rows = []
 for target, scores, cal in zip(snakemake.params["targets"], snakemake.input["scores"], snakemake.input["calibration"]):

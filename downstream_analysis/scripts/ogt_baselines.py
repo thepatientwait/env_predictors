@@ -9,6 +9,9 @@ import os
 import numpy as np
 import polars as pl
 from sklearn.model_selection import GroupKFold, KFold
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 RANKS = ["genus", "family", "order", "class", "phylum"]
 labels = pl.read_csv(snakemake.input["labels"])

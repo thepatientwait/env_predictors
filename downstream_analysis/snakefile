@@ -315,6 +315,8 @@ rule inventory:
     resources:
         mem_mb  = rule_resources("inventory")["mem_mb"],
         runtime = rule_resources("inventory")["runtime"],
+    log:
+        "logs/inventory.log"
     conda:
         env("tables")
     script:
@@ -338,6 +340,8 @@ rule collect_test_metrics:
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
+    log:
+        "logs/collect_test_metrics.log"
     conda:
         env("tables")
     script:
@@ -360,6 +364,8 @@ rule collect_cv_metrics:
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
+    log:
+        "logs/collect_cv_metrics.log"
     conda:
         env("tables")
     script:
@@ -381,6 +387,8 @@ rule collect_logo_metrics:
     resources:
         mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
         runtime = rule_resources("collect_logo_metrics")["runtime"],
+    log:
+        "logs/collect_logo_metrics.log"
     conda:
         env("tables")
     script:
@@ -403,6 +411,8 @@ rule score_models:
     resources:
         mem_mb  = rule_resources("score_models")["mem_mb"],
         runtime = rule_resources("score_models")["runtime"],
+    log:
+        "logs/score_models.log"
     conda:
         env("tables")
     script:
@@ -427,6 +437,8 @@ rule conformal_coverage:
     resources:
         mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
         runtime = rule_resources("collect_logo_metrics")["runtime"],
+    log:
+        "logs/conformal_coverage.log"
     conda:
         env("tables")
     script:
@@ -447,6 +459,8 @@ checkpoint select_models:
     resources:
         mem_mb  = rule_resources("select_models")["mem_mb"],
         runtime = rule_resources("select_models")["runtime"],
+    log:
+        "logs/select_models.log"
     conda:
         env("tables")
     script:
@@ -469,6 +483,8 @@ rule fig_model_selection:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_model_selection/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -489,6 +505,8 @@ rule fig_hexbin_top_models:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_hexbin_top_models/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -510,6 +528,8 @@ rule fig_hexbin_all_models:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_hexbin_all_models/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -528,6 +548,8 @@ rule fig_label_distributions:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_label_distributions/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -547,6 +569,8 @@ rule baselines:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/baselines.log"
     conda:
         env("predict")
     script:
@@ -569,6 +593,8 @@ rule fig_validation_ladder:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_validation_ladder/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -590,6 +616,8 @@ rule fig_error_analysis:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_error_analysis/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -610,6 +638,8 @@ rule fig_importances:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_importances/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -631,6 +661,8 @@ rule trait_correlations:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/trait_correlations.log"
     conda:
         env("predict")
     script:
@@ -649,6 +681,8 @@ rule fig_traits:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_traits/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -677,6 +711,8 @@ rule applicability_domain:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 6, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
+    log:
+        "logs/applicability_domain/{target}.log"
     conda:
         env("predict")
     script:
@@ -699,6 +735,8 @@ rule fig_applicability:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_applicability/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -718,6 +756,8 @@ rule table_applicability_summary:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/table_applicability_summary.log"
     conda:
         env("tables")
     script:
@@ -737,6 +777,8 @@ rule fig_conformal:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_conformal/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -758,6 +800,8 @@ rule fig_logo_by_factor:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_logo_by_factor/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -787,6 +831,8 @@ rule predict_unlabelled:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["predict_unlabelled"]["mem_multiplier"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    log:
+        "logs/predict_unlabelled/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("predict")
     script:
@@ -807,6 +853,8 @@ rule fig_prediction_distributions:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_prediction_distributions/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -827,6 +875,8 @@ rule fig_latitude_relationship:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_latitude_relationship/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -848,6 +898,8 @@ rule fig_prediction_maps:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_prediction_maps/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -868,6 +920,8 @@ rule fig_temporal_trend:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_temporal_trend/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -890,6 +944,8 @@ rule table_prediction_summary:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/table_prediction_summary.log"
     conda:
         env("tables")
     script:
@@ -910,6 +966,8 @@ rule table_gridded_agreement:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/table_gridded_agreement.log"
     conda:
         env("tables")
     script:
@@ -930,6 +988,8 @@ rule table_latitude_stats:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/table_latitude_stats.log"
     conda:
         env("tables")
     script:
@@ -950,6 +1010,8 @@ rule table_temporal_trend:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/table_temporal_trend.log"
     conda:
         env("tables")
     script:
@@ -970,6 +1032,8 @@ rule collect_gridded:
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
+    log:
+        "logs/collect_gridded.log"
     conda:
         env("tables")
     script:
@@ -988,6 +1052,8 @@ rule fig_gridded_experiments:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_gridded_experiments/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1014,6 +1080,8 @@ rule ogt_analysis:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/ogt_analysis.log"
     conda:
         env("tables")
     script:
@@ -1032,6 +1100,8 @@ rule ogt_baselines:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/ogt_baselines.log"
     conda:
         env("predict")
     script:
@@ -1053,6 +1123,8 @@ rule fig_ogt_detail:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_ogt_detail/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1073,6 +1145,8 @@ rule fig_ogt:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_ogt/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1106,6 +1180,8 @@ rule niche_annotation_table:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
+    log:
+        "logs/niche_annotation_table/{kind}.log"
     conda:
         env("tables")
     script:
@@ -1128,6 +1204,8 @@ rule realised_range_models:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 6, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
+    log:
+        "logs/realised_range_models.log"
     conda:
         env("predict")
     script:
@@ -1154,6 +1232,8 @@ rule realised_niche:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
+    log:
+        "logs/realised_niche.log"
     conda:
         env("tables")
     script:
@@ -1176,6 +1256,8 @@ rule loso_niche:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
         runtime = get_runtime("6h", TOTAL_ATTEMPTS),
+    log:
+        "logs/loso_niche.log"
     conda:
         env("predict")
     script:
@@ -1194,6 +1276,8 @@ rule fig_niche:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
+    log:
+        "logs/fig_niche/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1212,6 +1296,8 @@ rule table_niche:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/table_niche.log"
     conda:
         env("tables")
     script:
@@ -1240,6 +1326,8 @@ rule publication_tables:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
+    log:
+        "logs/publication_tables.log"
     conda:
         env("tables")
     script:
@@ -1266,6 +1354,8 @@ rule run_manifest:
     resources:
         mem_mb  = rule_resources("manifest")["mem_mb"],
         runtime = rule_resources("manifest")["runtime"],
+    log:
+        "logs/run_manifest.log"
     conda:
         env("tables")
     script:

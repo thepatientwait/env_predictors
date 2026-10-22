@@ -12,6 +12,9 @@ import polars as pl
 
 from common.conformal import conformal_quantile, coverage
 from common.tables import write_table
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 LEVELS = [float(x) for x in snakemake.params["levels"]]
 EPS = 0.25   # degC floor on tree spread so that near-unanimous forests do not get zero-width intervals
