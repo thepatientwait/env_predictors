@@ -12,6 +12,8 @@ model_training:
       kegg: geometric_mean~abundance
       nucleotide: geometric_mean~abundance
       rank_relabund: genus
+    # opt-in targets: not in `rule all`; run with `snakemake extra_targets` or `--config with_extra_targets=true`
+    extra_targets: [temp]
     group_factors:
       - domain
       # - realm

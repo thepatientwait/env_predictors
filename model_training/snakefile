@@ -118,7 +118,13 @@ print(f"Feature sets: {FEATURE_SETS}")
 
 # targets
 # -------
-TARGETS          = CFG_WORKFLOW["targets"]
+TARGETS          = list(CFG_WORKFLOW["targets"])
+# extra targets (e.g. temperature) are kept out of `rule all` and the default DAG. Two ways to run them:
+#   snakemake extra_targets                      builds exactly the extra targets (named rule, like species_test_batch)
+#   snakemake --config with_extra_targets=true   adds them to every expansion, i.e. to `rule all` too
+EXTRA_TARGETS    = list(CFG_WORKFLOW.get("extra_targets", []))
+if config.get("with_extra_targets"):
+    TARGETS = TARGETS + [t for t in EXTRA_TARGETS if t not in TARGETS]
 
 # groups
 # ------
@@ -577,3 +583,20 @@ rule gridded_experiment:
         env("train")
     script:
         "scripts/gridded/experiment.py"
+
+
+# extra targets for the pinned feature sets (opt-in; see EXTRA_TARGETS)
+# ---------------------------------------------------------------------
+localrules: extra_targets
+
+_extra_wildcards = {'target': EXTRA_TARGETS, 'model': MODEL_NAMES, 'group_factor': GROUP_FACTORS}
+
+rule extra_targets:
+    input:
+        partial_zip_expand(PATHS_GRID["pickle"], zip_wildcards_dict, _extra_wildcards),
+        partial_zip_expand(PATHS_LOGO["predictions"], zip_wildcards_dict, _extra_wildcards),
+        partial_zip_expand(PATHS_LOGO["logi_predictions"], zip_wildcards_dict, _extra_wildcards),
+        partial_zip_expand(PATHS_LOGO["importances"], zip_wildcards_dict, _extra_wildcards),
+        partial_zip_expand(PATHS_LOGO["logi_importances"], zip_wildcards_dict, _extra_wildcards),
+        partial_zip_expand(PATHS_GRIDDED["metrics"], zip_wildcards_dict,
+                           {'target': [t for t in EXTRA_TARGETS if t in CFG_GRIDDED["targets"]], 'model': MODEL_NAMES}),
