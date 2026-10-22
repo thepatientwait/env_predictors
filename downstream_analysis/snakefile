@@ -70,7 +70,10 @@ def _inherit(key):
     override = CFG_WORKFLOW.get(key)
     return override if override is not None else MT_CFG["workflow"][key]
 
-TARGETS = _inherit("targets")
+TARGETS = list(_inherit("targets"))
+# opt-in targets of model_training (e.g. temperature): `snakemake --config with_extra_targets=true`
+if config.get("with_extra_targets"):
+    TARGETS += [t for t in MT_CFG["workflow"].get("extra_targets", []) if t not in TARGETS]
 GROUP_FACTORS = _inherit("group_factors")
 MODELS = CFG_WORKFLOW["models"]
 TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
