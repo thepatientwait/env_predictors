@@ -7,7 +7,6 @@ import numpy    as np
 import os
 import sys
 
-from snakemake.script   import snakemake
 
 # from utils import CacheManager, glob_genomes, named_temp_directory
 from utils import glob_genomes
