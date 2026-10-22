@@ -354,6 +354,8 @@ rule ecological_samples:
         filtered_samples        = ECOLOGICAL_SAMPLES,
         filtered_relabund       = FILTERED_RELABUND,
         filtered_relabund_spp   = FILTERED_RELABUND_SPP,
+    log:
+        "logs/ecological_samples.log"
     conda:
         env("tabular")
     script:
@@ -366,6 +368,8 @@ rule globdb_species_map:
     output:
         species_map = GLOBDB_SPECIES_MAP
     threads: 1
+    log:
+        "logs/globdb_species_map.log"
     conda:
         env("tabular")
     script:
@@ -384,8 +388,10 @@ rule all_samples:
         #     pl.read_csv(COMPARISON_SAMPLES)],
         #     how='diagonal')
         # .write_csv(ALL_SAMPLES))
+    log:
+        "logs/all_samples.log"
     shell: 
-        "cp {input.filtered_samples} {output.output}"
+        "exec > {log} 2>&1; cp -v {input.filtered_samples} {output.output}"
 
         
 
@@ -404,6 +410,8 @@ rule ecoregions:
     threads: 1
     output:
         output                  = OUTPUT_ECOREGIONS
+    log:
+        "logs/ecoregions.log"
     conda:
         env("geo")
     script:
@@ -426,6 +434,8 @@ rule ocean_annotations:
         glodap_output           = OUTPUT_GLODAP
     resources:
         mem_mb                  = 50000
+    log:
+        "logs/ocean_annotations.log"
     conda:
         env("annotation")
     script:
@@ -440,6 +450,8 @@ rule land_annotations:
         output                  = OUTPUT_LAND
         # output                  = "test_annotations.csv"
     threads: 10
+    log:
+        "logs/land_annotations.log"
     conda:
         env("annotation")
     script:
@@ -487,7 +499,7 @@ rule land_annotations:
 localrules: run_species_feature_batches, species_test_batch
 
 
-def run_species_batch(batch_id, genome_batch, cds_batch, protein_batch, output_dir, feature_types, test=False):
+def run_species_batch(batch_id, genome_batch, cds_batch, protein_batch, output_dir, feature_types, test=False, log_file=None):
     """Write the batch config and launch the nested species-feature workflow."""
     import json
     import subprocess
@@ -530,17 +542,25 @@ def run_species_batch(batch_id, genome_batch, cds_batch, protein_batch, output_d
         cmd += ['--software-deployment-method', 'conda']
     if CFG_SPECIES['nolock']:
         cmd.append('--nolock')
-    subprocess.run(cmd, check=True, cwd=str(LOCAL_ROOT))
+    if log_file:
+        # the nested snakemake's stdout/stderr (job table, errors, cluster job ids); overwritten on every run
+        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+        with open(log_file, 'w') as handle:
+            subprocess.run(cmd, check=True, cwd=str(LOCAL_ROOT), stdout=handle, stderr=subprocess.STDOUT)
+    else:
+        subprocess.run(cmd, check=True, cwd=str(LOCAL_ROOT))
 
 
 rule run_species_feature_batches:
     output:
         batch_files = expand(str(SPECIES_BATCH_PATTERN), feature_type=SPECIES_FEATURE_TYPES, allow_missing=True)
     threads: 1
+    log:
+        "logs/run_species_feature_batches/{batch_id}.log"
     run:
         batch_id = wildcards.batch_id
         run_species_batch(batch_id, GENOME_BATCHES[batch_id], CDS_BATCHES[batch_id], PROTEIN_BATCHES[batch_id],
-                          SPECIES_V2_DIR / 'batches', SPECIES_FEATURE_TYPES)
+                          SPECIES_V2_DIR / 'batches', SPECIES_FEATURE_TYPES, log_file=log[0])
 
 
 # a few genomes only: checks the whole chain (tools, counting, merge) before launching all batches
@@ -548,11 +568,13 @@ rule species_test_batch:
     output:
         expand(str(TEST_BATCH_DIR / '{feature_type}' / 'batch_test.csv'), feature_type=SPECIES_FEATURE_TYPES)
     threads: 1
+    log:
+        "logs/species_test_batch.log"
     run:
         n = CFG_SPECIES['test_genomes']
         pick = lambda batch: dict(list(batch['0'].items())[:n])
         run_species_batch('test', pick(GENOME_BATCHES), pick(CDS_BATCHES), pick(PROTEIN_BATCHES),
-                          TEST_BATCH_DIR, SPECIES_FEATURE_TYPES, test=True)
+                          TEST_BATCH_DIR, SPECIES_FEATURE_TYPES, test=True, log_file=log[0])
 
 
 rule concat_all_species_features:
@@ -568,6 +590,8 @@ rule concat_all_species_features:
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    log:
+        "logs/concat_all_species_features/{feature_type}.log"
     conda:
         env("tabular")
     script:
@@ -593,6 +617,8 @@ rule kegg_features:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 2
     retries: TOTAL_ATTEMPTS
+    log:
+        "logs/kegg_features.log"
     conda:
         env("tabular")
     script:
@@ -618,6 +644,8 @@ rule sample_wise_features:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    log:
+        "logs/sample_wise_features/{feature_type}~{agg}~{weight}.log"
     conda:
         env("tabular")
     script:
@@ -638,6 +666,8 @@ rule taxonomic_features:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    log:
+        "logs/taxonomic_features/{rank}.log"
     conda:
         env("tabular")
     script:
@@ -665,6 +695,8 @@ rule split_data:
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
     retries: TOTAL_ATTEMPTS
+    log:
+        "logs/split_data.log"
     conda:
         env("tabular")
     script:

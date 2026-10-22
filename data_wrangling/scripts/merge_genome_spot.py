@@ -2,6 +2,9 @@
 import os
 
 import polars as pl
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(__file__)
 
 base = pl.read_csv(snakemake.input["base"], infer_schema_length=None)
 kmer = pl.read_csv(snakemake.input["protein_kmer"], infer_schema_length=None)

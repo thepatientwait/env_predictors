@@ -91,10 +91,13 @@ rule trnascan:
     threads: 1
     retries: 3
     group: "trnascan"
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/trnascan/{{globdb_acc}}.log'
     conda:
         env("rna-tools")
     shell:
         """
+        exec > {log} 2>&1
         tmp=$(mktemp -d)
         zcat -f {input.fna} > $tmp/genome.fna
         tRNAscan-SE -qGQ $tmp/genome.fna -a {output.fasta}
@@ -116,10 +119,13 @@ rule barrnap:
     threads: 1
     retries: 3
     group: "barrnap"
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/barrnap/{{globdb_acc}}.log'
     conda:
         env("rna-tools")
     shell:
         """
+        exec > {log} 2>&1
         zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
             | barrnap -q -k {params.kingdom} -o {output.fasta} /dev/stdin > /dev/null
         touch {output.fasta}
@@ -140,6 +146,8 @@ rule consolidate_rna:
         runtime = get_runtime(BASE_RUNTIME)
     threads: 1
     retries: 3
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/consolidate_rna.log'
     conda:
         env("genomes")
     script:
@@ -163,6 +171,8 @@ rule nucleotide_counts:
         runtime = get_runtime(BASE_RUNTIME)
     threads: COUNT_THREADS
     retries: 3
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/nucleotide_counts.log'
     conda:
         env("genomes")
     script:
@@ -183,6 +193,8 @@ rule genome_spot_features:
     threads: 1
     retries: 3
     group: "genome_spot_features"
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/genome_spot_features/{{globdb_acc}}.log'
     conda:
         env("genomes")
     script:
@@ -199,6 +211,8 @@ rule concat_genome_spot:
         runtime = get_runtime(BASE_RUNTIME)
     threads: 1
     retries: 3
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/concat_genome_spot.log'
     conda:
         env("genomes")
     script:
@@ -217,6 +231,8 @@ rule protein_kmers:
         runtime = get_runtime(BASE_RUNTIME)
     threads: COUNT_THREADS
     retries: 3
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/protein_kmers.log'
     conda:
         env("genomes")
     script:
@@ -234,6 +250,8 @@ rule merge_genome_spot:
         runtime = get_runtime(BASE_RUNTIME)
     threads: 1
     retries: 3
+    log:
+        f'logs/species_features/batch_{BATCH_ID}/merge_genome_spot.log'
     conda:
         env("genomes")
     script:

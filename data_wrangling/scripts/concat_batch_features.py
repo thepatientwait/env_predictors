@@ -2,6 +2,9 @@
 import os
 
 import polars as pl
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(__file__)
 
 INT_TYPES = [pl.Int8, pl.Int16, pl.Int32, pl.Int64]
 

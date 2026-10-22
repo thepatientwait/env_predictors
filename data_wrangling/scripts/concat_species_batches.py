@@ -6,6 +6,9 @@ table is ~20 GB as text, so nothing larger than one batch is ever held in memory
 import os
 
 import polars as pl
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(__file__)
 
 files = list(snakemake.input["batch_files"])
 out = snakemake.output["full_output"]

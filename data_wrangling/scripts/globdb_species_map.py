@@ -9,6 +9,9 @@ of 188,956.
 import os
 
 import polars as pl
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(__file__)
 
 tax = (pl.read_csv(snakemake.input["taxonomy"], separator="\t", has_header=False, new_columns=["acc", "taxonomy"])
        .with_columns(pl.col("taxonomy").str.replace_all(" ", "_")))
