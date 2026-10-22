@@ -11,7 +11,6 @@ import random
 from typing                     import List, Tuple
 import os
 
-from snakemake.script import snakemake
 
 # aliasing numpy types since boruta uses outdated numpy types
 np.int   = np.int32

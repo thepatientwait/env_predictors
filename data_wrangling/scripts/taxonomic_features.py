@@ -5,7 +5,6 @@ import os
 
 from typing import List
 
-from snakemake.script import snakemake
 
 # logging init
 # ------------

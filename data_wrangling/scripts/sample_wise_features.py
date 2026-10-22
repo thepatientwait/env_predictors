@@ -9,7 +9,6 @@ from enum               import Enum
 from typing             import List
 from tqdm               import tqdm
 
-from snakemake.script   import snakemake
 
 # logging
 # -------
