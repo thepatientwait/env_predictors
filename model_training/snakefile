@@ -217,6 +217,7 @@ rule all:
         # --------------------------------
         expand(PATHS_OGT["evaluation_metrics"], ogt_features=list(OGT_SETS), ogt_target=OGT_TARGETS),
         expand(PATHS_OGT["predictions"], ogt_features=list(OGT_SETS)),
+        expand(PATHS_OGT["importances"], ogt_features=list(OGT_SETS), ogt_target=OGT_TARGETS),
         # ensemble
         # --------
 
@@ -600,3 +601,22 @@ rule extra_targets:
         partial_zip_expand(PATHS_LOGO["logi_importances"], zip_wildcards_dict, _extra_wildcards),
         partial_zip_expand(PATHS_GRIDDED["metrics"], zip_wildcards_dict,
                            {'target': [t for t in EXTRA_TARGETS if t in CFG_GRIDDED["targets"]], 'model': MODEL_NAMES}),
+
+
+rule ogt_importances:
+    input:
+        labels   = PATHS_OGT["labels"],
+        features = ogt_feature_files,
+    output:
+        importances = PATHS_OGT["importances"]
+    params:
+        cfg = CFG_OGT
+    threads: CFG_RULE_RESOURCES["ogt"]["threads"]
+    retries: CFG_RULE_RESOURCES["ogt"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("ogt")
+    script:
+        "scripts/ogt/importances.py"

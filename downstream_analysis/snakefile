@@ -130,7 +130,7 @@ FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
 EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements"]   # written by their own rules, not publication_tables
 if OGT_ON:
-    FIGURES.append("ogt")
+    FIGURES += ["ogt", "ogt_detail"]
     PUB_TABLES += ["ogt_performance"]
 if NICHE_ON:
     FIGURES.append("niche")
@@ -1019,6 +1019,45 @@ rule ogt_analysis:
         env("tables")
     script:
         "scripts/ogt_analysis.py"
+
+
+rule ogt_baselines:
+    input:
+        labels = mt_path(MT_PATHS["ogt"]["labels"]),
+    output:
+        baselines = OUT["ogt_baselines_csv"]
+    params:
+        targets = OGT_TARGETS, cv_folds = MT_CFG["ogt"]["cv_folds"], seed = MT_CFG["ogt"]["seed"],
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/ogt_baselines.py"
+
+
+rule fig_ogt_detail:
+    input:
+        predictions = [mt_path(MT_PATHS["ogt"]["evaluation_predictions"]).format(ogt_features=CFG_NICHE["ogt_features"], ogt_target=t) for t in OGT_TARGETS],
+        importances = [mt_path(MT_PATHS["ogt"]["importances"]).format(ogt_features=CFG_NICHE["ogt_features"], ogt_target=t) for t in OGT_TARGETS],
+        baselines   = OUT["ogt_baselines_csv"],
+        labels      = mt_path(MT_PATHS["ogt"]["labels"]),
+    output:
+        fig_out("ogt_detail")
+    params:
+        style = style_file, vis = vis_params, targets = OGT_TARGETS, feature_set = CFG_NICHE["ogt_features"],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_ogt_detail.py"
 
 
 rule fig_ogt:
