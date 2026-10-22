@@ -251,6 +251,8 @@ rule feature_selection:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["feature_selection"]["mem_multiplier"], TOTAL_ATTEMPTS),
         runtime = get_runtime(CFG_RULE_RESOURCES["feature_selection"]["runtime"], TOTAL_ATTEMPTS)
+    log:
+        "logs/feature_selection/{feature_type}~{sub_type}~{target}.log"
     conda:
         env("selection")
     script:
@@ -276,6 +278,8 @@ rule cv_grid_search:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/cv_grid_search/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -306,6 +310,8 @@ rule logo:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/logo/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log"
     conda:
         env("train")
     script:
@@ -333,6 +339,8 @@ rule logo_aggregate:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/logo_aggregate/{aggregate_kind}.log"
     conda:
         env("train")
     script:
@@ -355,6 +363,8 @@ rule ensemble_average:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ensemble_average/{target}.log"
     conda:
         env("train")
     script:
@@ -377,6 +387,8 @@ rule ensemble_features:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
+    log:
+        "logs/ensemble_features/{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -394,6 +406,8 @@ rule ensemble_cv_grid_search:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ensemble_cv_grid_search/{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -420,6 +434,8 @@ rule visualisation:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/visualisation/{feature_type}~{sub_type}~{target}~{model}~{style}.log"
     conda:
         env("plots")
     script:
@@ -439,6 +455,8 @@ rule visualisation_logo:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logo"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/visualisation_logo/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log"
     conda:
         env("plots")
     script:
@@ -459,6 +477,8 @@ rule visualisation_logi:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logi"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/visualisation_logi/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log"
     conda:
         env("plots")
     script:
@@ -481,6 +501,8 @@ rule pca_plot:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["pca_plot"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/pca_plot/{feature_type}~{sub_type}~{target}.log"
     conda:
         env("plots")
     script:
@@ -501,6 +523,8 @@ rule importances:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["importances"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/importances/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("plots")
     script:
@@ -528,6 +552,8 @@ rule ogt_labels:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ogt_labels.log"
     conda:
         env("ogt")
     script:
@@ -548,6 +574,8 @@ rule ogt_evaluate:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ogt_evaluate/{ogt_features}~{ogt_target}.log"
     conda:
         env("ogt")
     script:
@@ -568,6 +596,8 @@ rule ogt_annotation_table:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ogt_annotation_table/{kind}.log"
     conda:
         env("ogt")
     script:
@@ -587,6 +617,8 @@ rule ogt_predict:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"] * 2, TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ogt_predict/{ogt_features}.log"
     conda:
         env("ogt")
     script:
@@ -612,6 +644,8 @@ rule gridded_experiment:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["gridded"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/gridded_experiment/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -631,6 +665,8 @@ rule ogt_importances:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    log:
+        "logs/ogt_importances/{ogt_features}~{ogt_target}.log"
     conda:
         env("ogt")
     script:

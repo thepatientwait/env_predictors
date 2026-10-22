@@ -1,5 +1,11 @@
 """Concatenate per-job LOGO/LOGI files into one table, sorted by r2 (metrics) or importance."""
+import os
+
 import polars as pl
+
+from log_config import configure_logger  # redirects stdout/stderr to the rule's log file
+
+logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 kind = snakemake.wildcards.aggregate_kind
 files = list(snakemake.input.files)
