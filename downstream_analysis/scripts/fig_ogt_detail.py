@@ -31,7 +31,7 @@ def shorten(f):
 def main():
     apply_style(STYLE)
     fig = plt.figure(figsize=(fig_width(VIS), fig_height(VIS, 9.0)))
-    gs = fig.add_gridspec(4, 3, height_ratios=[1, 1, 1, 1.15])
+    gs = fig.add_gridspec(4, 4, height_ratios=[1, 1, 1, 1.15], width_ratios=[1, 1, 1, 0.04])
     axes = np.array([[fig.add_subplot(gs[i, j]) for j in range(3)] for i in range(3)])
     cols = []
     for i, t in enumerate(TARGETS):
@@ -54,7 +54,7 @@ def main():
             if i < 2:
                 ax.set_xlabel("")
     share_color_limits(cols)
-    fig.colorbar(cols[-1], ax=axes, shrink=0.5, pad=0.02, label="Genomes per bin")
+    fig.colorbar(cols[-1], cax=fig.add_subplot(gs[0:3, 3]), label="Genomes per bin")
 
     # residuals of family-grouped CV by phylum (Topt)
     ax = fig.add_subplot(gs[3, 0:2])
@@ -73,9 +73,8 @@ def main():
     ax.barh(range(imp.height), imp["importance"], color=tc("#E69F00"))
     ax.set_yticks(range(imp.height)); ax.set_yticklabels([shorten(f) for f in imp["feature"]], fontsize=S(5))
     ax.set_xlabel("Topt importance")
-    axes2 = np.vstack([axes, np.array([[fig.axes[-2], fig.axes[-1], fig.axes[-1]]])])
     panel_labels([*axes.ravel(), fig.axes[-2], fig.axes[-1]])
-    fig.suptitle(f"Feature set: {SET.replace('_', ' + ')}", fontsize=S(7))
+    fig.suptitle("Feature set: " + SET.replace("genome_spot", "GenomeSPOT").replace("nucleotide", "nucleotide").replace("_", " + "), fontsize=S(7))
     save_figure(fig, OUTPUTS, VIS["dpi"])
     logger.info("saved")
 

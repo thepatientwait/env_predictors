@@ -48,6 +48,15 @@ model_training:
       genome_spot: [genome_spot]
       nucleotide: [nucleotide]
       genome_spot_nucleotide: [genome_spot, nucleotide]
+      eggnog: [eggnog]
+      kegg: [kegg]
+      genome_spot_nucleotide_eggnog: [genome_spot, nucleotide, eggnog]
+    # long GlobDB annotation files turned into wide tables for the labelled genomes (rule ogt_annotation_table).
+    # sets using them are evaluated but cannot predict all 306k genomes (no table for the unlabelled ones yet)
+    annotation_sources:
+      eggnog: {path: /mnt/hpccs01/home/n9985158/phd/globdb_og_annotations/eggnog/glob_db_eggnogs.csv, column: eggNOG_OGs}
+      kegg:   {path: /mnt/hpccs01/home/n9985158/phd/globdb_og_annotations/kegg/glob_db_keggs.csv, column: KEGG}
+    min_prevalence: 0.01
     n_estimators: 300
     max_features: 0.33   # ~p/3 (Breiman); much faster than all features
     cv_folds: 10

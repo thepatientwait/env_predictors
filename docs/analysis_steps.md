@@ -155,9 +155,22 @@ applicability-domain classes above should be used to qualify any map or distribu
 * **Caveat**: some predicted samples sit at exactly one value (65.9 C): samples where no selected genus is present.
   The applicability-domain score flags those and they should be excluded from niche estimates.
 
-## 9. Pending and planned
+## 9. Species-level models with KEGG / eggNOG features
+
+The GlobDB annotation files are long (`feature, acc, count`, ~10 GB each). `ogt_annotation_table` streams them once,
+keeps the 5,790 temperature-labelled genomes, drops features present in fewer than 1 % of them
+(`ogt.min_prevalence`) and pivots to a wide table (`model_training/data/ogt/annotations/{eggnog,kegg}.csv`:
+12,878 eggNOG OGs, 14,467 KOs). The sets `eggnog`, `kegg` and `genome_spot_nucleotide_eggnog` are evaluated with the
+same schemes (random, family-grouped, genomeSPOT test) as the genome-feature sets and appear in the OGT figures.
+They cannot predict all 306k genomes yet because their tables only cover labelled genomes (`OGT_PREDICT_SETS`).
+
+## 10. Pending and planned
 
 * Recompute everything after the `sample_wise_features` fix and (optionally) with `use_version: v2` species tables.
-* Species-level models using KEGG/eggNOG features; prediction of realised ranges (temperature, oxygen) from genomes,
-  with a user-supplied KEGG subset; oxygen labels from Koldaeva et al. (bioRxiv 10.64898/2026.06.29.735159; data on
-  Zenodo 10.5281/zenodo.21018005, code github.com/oist/gene-context) to define facultative/aerotolerant lineages.
+* Prediction of realised ranges (temperature, oxygen) from genomes,
+  with the paper's selected COG/KO subset; oxygen labels from Koldaeva & Szollosi (bioRxiv 10.64898/2026.06.29.735159).
+  Data: Zenodo 10.5281/zenodo.21018005 (`data_aerob.tar.gz` 6.5 GB, `data_ogt.tar.gz` 5.6 GB,
+  `data_preparation.tar.gz` 0.3 GB with the GTDB metadata; the sandbox has no network, so these must be downloaded
+  outside it, e.g. `wget https://zenodo.org/api/records/21018005/files/data_aerob.tar.gz/content`).
+  Code: github.com/oist/phenotype_prediction. The paper's labels are binary (oxygen use), so facultative / aerotolerant
+  classes have to come from the genome-predicted aerobe probability plus the realised oxygen distribution.

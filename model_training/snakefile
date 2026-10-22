@@ -76,8 +76,21 @@ OGT_SETS         = CFG_OGT["feature_sets"]           # name -> list of species f
 OGT_TARGETS      = CFG_OGT["targets"]
 
 
+ANNOTATION_TABLES = set(CFG_OGT.get("annotation_sources", {}))   # long GlobDB annotation files -> wide tables for labelled genomes
+
+
+def _ogt_table_file(table):
+    if table in ANNOTATION_TABLES:
+        return PATHS_OGT["annotation_table"].format(kind=table)
+    return (SPECIES_FEATURES_DIR / f"{table}.csv").as_posix()
+
+
 def ogt_feature_files(wildcards):
-    return [(SPECIES_FEATURES_DIR / f"{table}.csv").as_posix() for table in OGT_SETS[wildcards.ogt_features]]
+    return [_ogt_table_file(t) for t in OGT_SETS[wildcards.ogt_features]]
+
+
+# sets whose tables cover every genome can predict all genomes; annotation tables only cover labelled genomes
+OGT_PREDICT_SETS = [s for s, tables in OGT_SETS.items() if not (set(tables) & ANNOTATION_TABLES)]
 
 
 # get config
@@ -216,7 +229,7 @@ rule all:
         # species-level temperature models
         # --------------------------------
         expand(PATHS_OGT["evaluation_metrics"], ogt_features=list(OGT_SETS), ogt_target=OGT_TARGETS),
-        expand(PATHS_OGT["predictions"], ogt_features=list(OGT_SETS)),
+        expand(PATHS_OGT["predictions"], ogt_features=OGT_PREDICT_SETS),
         expand(PATHS_OGT["importances"], ogt_features=list(OGT_SETS), ogt_target=OGT_TARGETS),
         # ensemble
         # --------
@@ -540,6 +553,26 @@ rule ogt_evaluate:
         env("ogt")
     script:
         "scripts/ogt/evaluate.py"
+
+
+rule ogt_annotation_table:
+    input:
+        labels = PATHS_OGT["labels"],
+    output:
+        table = PATHS_OGT["annotation_table"]
+    params:
+        sources = CFG_OGT.get("annotation_sources", {}), min_prevalence = CFG_OGT.get("min_prevalence", 0.01)
+    wildcard_constraints:
+        kind = "|".join(sorted(ANNOTATION_TABLES)) or "none"
+    threads: 2
+    retries: CFG_RULE_RESOURCES["ogt"]["retries"]
+    resources:
+        mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    conda:
+        env("ogt")
+    script:
+        "scripts/ogt/annotation_table.py"
 
 
 rule ogt_predict:
