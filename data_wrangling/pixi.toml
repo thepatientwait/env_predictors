@@ -18,6 +18,7 @@ snakemake-executor-plugin-cluster-generic = "*"
 polars = "*"
 numpy = "*"
 pyyaml = "*"
+joblib = "*"          # imported by scripts/utils.py when the snakefile is parsed
 
 [activation]
 env = { PATH = "/mnt/weka/pkg/cmr/sw/conda/condabin:$PATH" }
