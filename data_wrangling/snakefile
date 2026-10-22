@@ -595,8 +595,9 @@ rule kegg_features:
 rule sample_wise_features:
     input:
         relabund                = FILTERED_RELABUND_SPP,
-        # 'labels' = legacy globdb_labels.csv (links ~30% of species strings); 'species_map' = full link
-        tax_acc_map             = GLOBDB_SPECIES_MAP if DW_CFG['species_features']['taxonomy_map'] == 'species_map' else GLOBDB_LABELS,
+        # genome <-> species-string link. NOT globdb_labels.csv: its species are mostly 's__NA', so only ~30% of
+        # the species strings of the abundance table linked and ~half of the relative abundance was dropped
+        tax_acc_map             = GLOBDB_SPECIES_MAP,
         species_wise_features   = lambda wildcards: FULL_SPECIES_FEATURE_MAP[wildcards.feature_type]
     params:
         aggregation_method      = lambda wildcards: [wildcards.agg],

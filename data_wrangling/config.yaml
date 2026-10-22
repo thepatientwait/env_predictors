@@ -59,10 +59,6 @@ data_wrangling:
   # changes the feature columns, so the sample-wise tables and models must be rerun afterwards.
   species_features:
     use_version: v1
-    # genome <-> species-string link used by sample_wise_features. 'labels' reproduces the existing tables;
-    # 'species_map' links 188,954 instead of ~56k species strings (about half of the relative abundance is
-    # currently dropped). Switching changes every sample-wise table -> rerun feature selection and models.
-    taxonomy_map: labels
 
   runtime:
     species_subworkflow:
