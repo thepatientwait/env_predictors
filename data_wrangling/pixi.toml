@@ -64,7 +64,7 @@ scikit-learn = "*"
 requests = "*"
 
 # external RNA gene finders, kept separate so their (bioconda) dependencies cannot constrain the others
-[feature.rna_tools.dependencies]
+[feature.rna-tools.dependencies]
 trnascan-se = "*"
 barrnap = "*"
 
@@ -74,4 +74,4 @@ tabular    = { features = ["tabular"],    no-default-feature = true }
 geo        = { features = ["geo"],        no-default-feature = true }
 annotation = { features = ["annotation"], no-default-feature = true }
 genomes    = { features = ["genomes"],    no-default-feature = true }
-rna_tools  = { features = ["rna_tools"],  no-default-feature = true }
+rna-tools  = { features = ["rna-tools"],  no-default-feature = true }

@@ -92,7 +92,7 @@ rule trnascan:
     retries: 3
     group: "trnascan"
     conda:
-        env("rna_tools")
+        env("rna-tools")
     shell:
         """
         tmp=$(mktemp -d)
@@ -117,7 +117,7 @@ rule barrnap:
     retries: 3
     group: "barrnap"
     conda:
-        env("rna_tools")
+        env("rna-tools")
     shell:
         """
         zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
