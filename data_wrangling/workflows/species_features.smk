@@ -147,7 +147,7 @@ rule consolidate_rna:
     threads: 1
     retries: 3
     log:
-        f'logs/species_features/batch_{BATCH_ID}/consolidate_rna.log'
+        f'logs/species_features/batch_{BATCH_ID}/consolidate_rna/{{tool}}.log'
     conda:
         env("genomes")
     script:
