@@ -1,0 +1,163 @@
+# Analysis steps: what each step does and why
+
+This document walks through the analyses in the order the data flows. File and rule names are given so every
+statement can be checked against the code. Numbers quoted are from the current subset (random forests;
+targets pH and oxygen; five pinned feature sets) and will change when the features are recomputed.
+
+## 0. Layout and how to run things
+
+| workflow | job |
+| --- | --- |
+| `data_wrangling` | filter samples, build species-wise and sample-wise feature tables, labels, train/test partitions |
+| `model_training` | feature selection (Boruta), tuned random forests, leave-one-group-out (LOGO/LOGI), species-level temperature models, gridded-label experiments |
+| `downstream_analysis` | model comparison, uncertainty (conformal, applicability domain), predictions for unlabelled samples, niche analysis, publication figures (print + duotone) and LaTeX tables |
+
+Run from inside a workflow directory with `pixi run --frozen snakemake -c8` (alias `snk`). Each rule group has its
+own pixi environment (`pixi.toml`); see the top-level README.
+
+### Run options: named rules and `--config` switches
+
+Snakemake builds what you ask for. `rule all` is what you get with no target. Anything else is opt-in:
+
+* **`species_test_batch`** (data_wrangling). It is a rule that is *not* in `rule all`; it only runs when you name it:
+  `snakemake species_test_batch`. It takes the first `runtime.species_subworkflow.test_genomes` (5) genomes of batch 0,
+  writes a batch config JSON, and launches the nested species-feature workflow on just those genomes, writing to
+  `outputs/test_features/`. It exercises the whole chain (tRNAscan-SE, barrnap, k-mer counting, GenomeSPOT, merge) in
+  minutes, so problems show up before the 62 real batches (`run_species_feature_batches`) are launched.
+* **`extra_targets`** (model_training) follows the same idea for targets that are not part of the default run.
+  `workflow.extra_targets: [temp]` in `model_training/config.yaml` lists them. `snakemake extra_targets` builds
+  exactly those targets for the pinned feature sets (models, LOGO/LOGI, importances, gridded experiment). The
+  feature-set subset is unchanged.
+* **`--config with_extra_targets=true`** is the switch version: it appends the extra targets to the target list,
+  so `rule all` (model_training) or the whole figure/table set (downstream_analysis) includes them, e.g.
+  `snakemake -c4 --config with_extra_targets=true`. Without it nothing changes.
+* Boolean analysis switches in `downstream_analysis/config.yaml`: `workflow.gridded`, `workflow.ogt`, `workflow.niche`
+  (each needs the corresponding `model_training` outputs).
+
+## 1. Features
+
+**Species-wise** (one row per GlobDB genome, `data_wrangling/workflows/species_features.smk`, one nested run per
+batch of 5,000 genomes):
+
+* `trnascan`, `barrnap` run the external RNA finders once per genome; raw output is consolidated per batch so the
+  counting code can change without rerunning them.
+* `nucleotide_counts`: exact *overlapping* k-mer frequencies (`scripts/kmers.py`, tested against a slow reference in
+  `test/test_kmers.py`). 1-, 2- and 4-mers for genomic (gDNA) and coding (cDNA) sequence; gDNA 4-mers are collapsed
+  with their reverse complement (136 columns), cDNA keeps all 256 because coding sequence is strand-specific. Plus
+  in-frame codons and tRNA/rRNA counts. (The previous `str.count` implementation ignored overlaps, so the old 2-mer
+  columns differ by up to about 0.02.)
+* `genome_spot` = the GenomeSPOT table plus amino-acid 2-mers and 3-mers (8,400 columns) of the whole proteome.
+* Set `species_features.use_version: v2` to make the sample-wise rules read these tables (outputs in `species_v2/`).
+
+**Sample-wise** (`sample_wise_features`): each sample's feature vector is an abundance-weighted aggregate (mean,
+geometric mean, ...) of the features of the species found in it. Species are linked to genomes through
+`globdb_species_map.csv`. *Bug fixed:* the link used to go through `globdb_labels.csv`, whose species are mostly
+`s__NA`, so only about 30 % of species strings (about half of the relative abundance) joined. The tables must be
+recomputed after the fix.
+
+## 2. Labels and partitions (`split_data`)
+
+`label~<target>` are measured values (SRA metadata, oxygen harmonised to umol/kg). `label~<t>_partition` assigns
+whole bioprojects to train (80 %) or test (20 %), stratified over the value range, so the test set is a different
+set of studies. `labelgrid~<t>` are gridded estimates (WOA/GLODAP ocean, OpenLandMap pH and ERA5-Land soil
+temperature on land); they are kept separate because they are modelled values, not measurements.
+
+## 3. Models
+
+* **Feature selection** (Boruta on the training partition only) -> `data/selected_features/{train,test}`.
+* **Tuned random forest** (`cv_grid_search`): grid search with 5-fold CV, then 10-fold `cross_val_predict` on train
+  ("Train CV") and predictions on the untouched test partition.
+* **LOGO / LOGI**: leave-one-group-out retrains without one bioproject / ecoregion / organism / domain and predicts
+  it; LOGI trains on a single group. These are the honest "new study / new place" estimates.
+* **Species-level temperature (OGT, Tmin, Tmax)** (`scripts/ogt/`): random forests on genome features, with random,
+  phylum-grouped and family-grouped CV and the genomeSPOT test genomes (their families removed from training).
+  Across-tree spread is saved for uncertainty.
+* **Gridded-label experiments** (`scripts/gridded/`): does training on gridded labels help predict *measured* ones?
+  Same forest, trained on measured / measured+gridded / gridded only, always scored on measured test samples; gridded
+  samples from bioprojects that contain a test sample are removed.
+
+## 4. Model comparison (downstream_analysis)
+
+`inventory` validates inputs; `collect_*` recompute metrics from raw predictions with bootstrap CIs; `score_models`
+combines test R2 and mean LOGO R2 (`combined = (test + LOGO)/2`, LOGO excluding `domain`, and `organism` for
+oxygen); `select_models` (a checkpoint) picks the best strategy per feature type and the top model per target. Train
+CV is shown but is not part of the score. The **validation ladder** shows R2 falling from random CV to the grouped
+test split to LOGO, next to metadata-only **baselines** (mean, domain/organism means, a random forest on
+lat/lon/depth). The **error analysis** shows where the top model is biased (domain, latitude, depth, year).
+
+## 5. Conformal prediction: what it shows
+
+A conformal interval is `prediction +- q`, where `q` is a high quantile of absolute errors on a calibration set. If new
+samples behave like the calibration samples, about 90 % of true values fall inside. The figure tests that "if":
+
+| calibrated on | checked on | observed |
+| --- | --- | --- |
+| random 10-fold CV errors | test set | covers only ~58-83 % |
+| random 10-fold CV errors | an unseen bioproject | ~59-82 % |
+| leave-one-bioproject-out errors | an unseen bioproject | ~86-90 % |
+| leave-one-bioproject-out errors | test set | ~78-99 % (test is an easier split) |
+
+Random-CV errors are far too small because samples within one study are near duplicates (CV R2 ~0.85 vs test ~0.4-0.5),
+so intervals built from them are overconfident for new studies. Group-aware calibration restores coverage at roughly
+twice the width; for oxygen the honest 90 % interval is a few hundred umol/kg, comparable to the whole measured
+range. Interval width is a second ranking of feature sets next to R2.
+
+## 6. Applicability domain: which unlabelled samples can be predicted well?
+
+`applicability_domain` (one job per target, using that target's top model). The aim is to answer, per unlabelled
+sample, "how much should I trust this prediction?" without squeezing the data into two dimensions.
+
+1. **Space.** Selected features are standardised (labelled mean/SD, clipped at +-10) and projected on the PCA
+   components that keep 95 % of the variance of the labelled samples (21 components for pH/GenomeSPOT, 124 for
+   oxygen/eggNOG). Distances are computed here, not in the 2-D plot.
+2. **kNN distance score** (`knn_rel`). Mean distance to the 5 nearest labelled samples, divided by the median of the
+   same quantity over labelled samples. For *labelled* samples, neighbours from their own bioproject are excluded, so
+   the score mimics "a sample from a study the model never saw", which is the situation of an unlabelled sample.
+3. **Adversarial score** (`adv_prob`). A random forest tries to tell labelled from unlabelled samples (bioproject-
+   grouped folds); its out-of-fold probability of "unlabelled" is a covariate-shift measure, and its AUC summarises
+   how different the two populations are (pH 0.69, oxygen 0.90).
+4. **RF leaf support** (`rf_support`). Mean over trees of log(1 + training samples in the sample's leaf): how
+   densely the model's own partition covers the sample (diagnostic; correlates with test error, rho about -0.3 to -0.4).
+5. **Calibration.** Using the model's leave-one-bioproject-out errors:
+   * isotonic regression of `P(|error| <= tolerance)` on the kNN score gives `p_good` (tolerances in `config.yaml`:
+     pH 1.0, oxygen 75 umol/kg, temperature 5 C);
+   * score-bin ("Mondrian") conformal quantiles give a 90 % interval half-width that grows with the score;
+   * classes: confident (`p_good >= 0.6`), borderline (0.4-0.6), low (< 0.4), out of domain (score above the 99th
+     percentile of labelled scores).
+6. **Outputs.** `results/applicability/<target>.csv` (scores, `p_good`, expected error, half-width, class, PC1/2),
+   `<target>_calibration.csv`, the figure `applicability` (PCA with the unlabelled cloud behind the labelled samples,
+   error vs score, score distributions, map of classes) and the table `applicability_summary`.
+
+Reading the result: the kNN score tracks leave-one-bioproject-out error for oxygen (Spearman ~0.57), so confidence
+there is informative, and most unlabelled samples (73 %, 84 % of terrestrial ones) are low confidence. For pH the
+score is only weakly related to error (~0.15), most samples are classed confident, and the classes should be read
+as a weak guide.
+
+## 7. Predictions for unlabelled samples
+
+`predict_unlabelled` refits the selected model on all labelled samples and predicts the rest. Predictions are shrunk
+towards the training mean (random forest), the unlabelled population differs from the labelled one, and the
+applicability-domain classes above should be used to qualify any map or distribution of predictions.
+
+## 8. Niche analysis (temperature)
+
+* **Fundamental niche proxy**: predicted Tmin/Topt/Tmax per genome (section 3), measured values where they exist.
+* **Realised niche**: abundance-weighted distribution of the (predicted or measured) temperature of the samples a
+  species occurs in. Sample temperatures come from `results/predictions/rank_relabund/genus~temp~rf.csv`
+  (taxonomic random forest; chosen because it uses no genome features and so is not circular with the genome-based
+  range). `genome_spot ... temp` is the independent alternative.
+* **Disagreement** is judged against species whose optimum was *measured*: their offset (realised median minus
+  optimum, about -7 C: species are usually found colder than their lab optimum) is the baseline, and a species
+  disagrees only if it leaves that baseline by more than the combined spread and genome-model error under both
+  sample models and a study-balanced estimate.
+* **Leave-one-species-out** (`loso_niche`): remove each species from its own samples (genus feature minus its
+  abundance), re-predict with the same fitted model, and see how far its niche moves (median 0.01 C).
+* **Caveat**: some predicted samples sit at exactly one value (65.9 C): samples where no selected genus is present.
+  The applicability-domain score flags those and they should be excluded from niche estimates.
+
+## 9. Pending and planned
+
+* Recompute everything after the `sample_wise_features` fix and (optionally) with `use_version: v2` species tables.
+* Species-level models using KEGG/eggNOG features; prediction of realised ranges (temperature, oxygen) from genomes,
+  with a user-supplied KEGG subset; oxygen labels from Koldaeva et al. (bioRxiv 10.64898/2026.06.29.735159; data on
+  Zenodo 10.5281/zenodo.21018005, code github.com/oist/gene-context) to define facultative/aerotolerant lineages.

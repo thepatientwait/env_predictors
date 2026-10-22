@@ -51,6 +51,20 @@ downstream_analysis:
     loso_max_samples: 200    # leave-one-species-out: re-predict at most this many samples per species
     top_n: 25                # rows in the disagreement table
 
+  # which unlabelled samples can be predicted well? (scripts/applicability_domain.py; explained in docs/analysis_steps.md)
+  applicability:
+    pca_variance: 0.95          # distances are computed in a PCA space keeping this share of the variance
+    max_components: 150
+    k: 5                        # neighbours for the kNN distance
+    tolerance: {ph: 1.0, oxy: 75.0, temp: 5.0}   # an error below this counts as 'predicted well' (label units)
+    level: 0.9                  # coverage of the score-dependent intervals
+    bins: 5
+    p_confident: 0.6            # P(error <= tolerance) classes
+    p_low: 0.4
+    ood_quantile: 0.99          # beyond this quantile of the labelled (leave-one-bioproject-out) scores = out of domain
+    adv_max_unlabelled: 10000
+    seed: 42
+
   statistics:
     n_bootstrap: 1000
     ci_level: 0.95

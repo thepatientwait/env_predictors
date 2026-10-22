@@ -43,6 +43,7 @@ CFG_SCORING = DS_CFG["scoring"]
 CFG_STATS = DS_CFG["statistics"]
 CFG_CONFORMAL = DS_CFG["conformal"]
 CFG_NICHE = DS_CFG["niche"]
+CFG_AD = DS_CFG["applicability"]
 NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
 OGT_ON = bool(CFG_WORKFLOW.get("ogt", False))
 OGT_SETS = list(MT_CFG["ogt"]["feature_sets"])
@@ -138,8 +139,8 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances"]
-PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability"]
+PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement", "applicability_summary"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
 
@@ -185,6 +186,33 @@ def top_importance_files(kind):
     by_target = {r["target"]: r for r in top.select("feature_type", "sub_type", "target", "model").iter_rows(named=True)}
     # same order as TARGETS (the figure script iterates targets in that order)
     return [pattern.format(group_factor=CFG_CONFORMAL["headline_factor"], **by_target[t]) for t in TARGETS]
+
+
+def top_row(target):
+    """Top model of `target` (waits for the select_models checkpoint)."""
+    import polars as pl
+    top = pl.read_csv(checkpoints.select_models.get().output.top_models)
+    return top.filter(pl.col("target") == target).row(0, named=True)
+
+
+def ad_input(kind):
+    """Input file of the applicability-domain rule that depends on the target's top model."""
+    def _f(wildcards):
+        r = top_row(wildcards.target)
+        k = dict(feature_type=r["feature_type"], sub_type=r["sub_type"], target=r["target"], model=r["model"])
+        if kind == "model":
+            return mt_path(MT_PATHS["grid_search"]["pickle"]).format(**k)
+        if kind == "train":
+            return mt_path(MT_PATHS["selected_features"]["train"]).format(**k)
+        if kind == "test":
+            return mt_path(MT_PATHS["selected_features"]["test"]).format(**k)
+        if kind == "features":
+            return (FEATURES_ROOT / k["feature_type"] / (k["sub_type"] + ".csv")).as_posix()
+        if kind == "test_pred":
+            return mt_path(MT_PATHS["final"]["test_results"]).format(**k)
+        if kind == "logo":
+            return mt_path(MT_PATHS["logo"]["predictions"]).format(group_factor=CFG_CONFORMAL["headline_factor"], **k)
+    return _f
 
 
 def pred_fig_files(wildcards=None):
@@ -626,6 +654,75 @@ rule fig_traits:
         env("plots")
     script:
         "scripts/fig_traits.py"
+
+
+# applicability domain: which unlabelled samples can the top model of a target predict well?
+rule applicability_domain:
+    input:
+        model     = ad_input("model"),
+        train     = ad_input("train"),
+        test      = ad_input("test"),
+        features  = ad_input("features"),
+        test_pred = ad_input("test_pred"),
+        logo      = ad_input("logo"),
+        metadata  = UP_METADATA,
+    output:
+        scores      = OUT["applicability_dir"] + "/{target}.csv",
+        calibration = OUT["applicability_dir"] + "/{target}_calibration.csv",
+    params:
+        cfg = CFG_AD
+    wildcard_constraints:
+        target = "|".join(TARGETS)
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 6, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/applicability_domain.py"
+
+
+rule fig_applicability:
+    input:
+        scores      = expand(OUT["applicability_dir"] + "/{target}.csv", target=TARGETS),
+        calibration = expand(OUT["applicability_dir"] + "/{target}_calibration.csv", target=TARGETS),
+        points      = expand(OUT["applicability_dir"] + "/{target}_calibration_points.csv", target=TARGETS),
+        land        = "assets/natural_earth/ne_110m_land.shp",
+        top_models  = OUT["top_models_csv"],
+    output:
+        fig_out("applicability")
+    params:
+        style = style_file, vis = vis_params, targets = TARGETS, cfg = CFG_AD,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_applicability.py"
+
+
+rule table_applicability_summary:
+    input:
+        scores      = expand(OUT["applicability_dir"] + "/{target}.csv", target=TARGETS),
+        calibration = expand(OUT["applicability_dir"] + "/{target}_calibration.csv", target=TARGETS),
+    output:
+        table_files("applicability_summary")
+    params:
+        targets = TARGETS, stem = f"{PUB_TABLE_DIR}/applicability_summary",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_applicability.py"
 
 
 rule fig_conformal:
