@@ -34,6 +34,16 @@ Snakemake builds what you ask for. `rule all` is what you get with no target. An
 * Boolean analysis switches in `downstream_analysis/config.yaml`: `workflow.gridded`, `workflow.ogt`, `workflow.niche`
   (each needs the corresponding `model_training` outputs).
 
+### Logs
+
+Every rule has a `log:` file in its workflow directory: `logs/<rule>/<wildcards>.log` (or `logs/<rule>.log`).
+Stdout and stderr (python `logging`, `print`, subprocess output, tracebacks) go into it and it is overwritten on every
+(re)run, including retries. `script:` rules do this in `scripts/log_config.py` (`configure_logger` redirects fd 1/2 to
+`snakemake.log[0]`), `shell:` rules start with `exec > {log} 2>&1`, and the nested species-batch runs write the nested
+snakemake's output to `logs/run_species_feature_batches/<batch>.log` plus per-genome logs under
+`logs/species_features/batch_<id>/`. The raw PBS files stay in `~/qsub_logs`; a job killed by OOM or walltime may leave an
+empty log, so look there too.
+
 ## 1. Features
 
 **Species-wise** (one row per GlobDB genome, `data_wrangling/workflows/species_features.smk`, one nested run per
