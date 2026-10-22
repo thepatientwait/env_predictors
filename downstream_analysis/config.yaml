@@ -50,6 +50,25 @@ downstream_analysis:
     z_threshold: 2.0
     loso_max_samples: 200    # leave-one-species-out: re-predict at most this many samples per species
     top_n: 25                # rows in the disagreement table
+    # can the realised range (q05/q50/q95 of the species' sample temperatures) be predicted from the genome?
+    # Run on demand: `snakemake results/niche/range_models_metrics.csv` (not in the default targets)
+    range_models:
+      seed: 42
+      cv_folds: 5
+      n_estimators: 200
+      min_prevalence: 0.01
+      feature_sets:                       # name -> species tables; annotation tables are built for supported species only
+        genome_spot_nucleotide: [genome_spot, nucleotide]
+        kegg: [kegg]
+        eggnog: [eggnog]
+      predict_all: true                   # also write predictions for every species (sets listed below; needs tables for all)
+      predict_all_sets: [genome_spot_nucleotide]
+      annotation_sources:
+        eggnog: {path: /mnt/hpccs01/home/n9985158/phd/globdb_og_annotations/eggnog/glob_db_eggnogs.csv, column: eggNOG_OGs}
+        kegg:   {path: /mnt/hpccs01/home/n9985158/phd/globdb_og_annotations/kegg/glob_db_keggs.csv, column: KEGG}
+      # optional feature lists (one id per line) restricting kegg / eggnog, e.g. the COG subset selected in the
+      # Koldaeva & Szollosi paper (Zenodo 10.5281/zenodo.21018005): annotation_subsets: {eggnog: data/paper_cogs.txt}
+      annotation_subsets: {}
 
   # which unlabelled samples can be predicted well? (scripts/applicability_domain.py; explained in docs/analysis_steps.md)
   applicability:

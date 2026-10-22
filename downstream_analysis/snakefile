@@ -1082,6 +1082,59 @@ rule fig_ogt:
 
 # realised vs fundamental temperature niche of species
 # ----------------------------------------------------
+# genome -> realised temperature range (fundamental vs realised niche, confirmed genomically)
+# ---------------------------------------------------------------------------------------
+RANGE_ANNOT = {k: f"results/niche/annotations/{k}.csv" for k in CFG_NICHE["range_models"]["annotation_sources"]}
+SPECIES_FEATURES_DIR = resolve_env_path(SPECIES_PATHS["features_dir"], ENV_ROOT)
+RANGE_TABLE_PATHS = {**{t: (SPECIES_FEATURES_DIR / f"{t}.csv").as_posix() for t in ["genome_spot", "nucleotide"]}, **RANGE_ANNOT}
+RANGE_TABLES_NEEDED = sorted({t for ts in CFG_NICHE["range_models"]["feature_sets"].values() for t in ts})
+
+
+rule niche_annotation_table:
+    input:
+        niche       = OUT["niche_csv"],
+        species_map = SPECIES_MAP,
+    output:
+        table = "results/niche/annotations/{kind}.csv"
+    params:
+        sources = CFG_NICHE["range_models"]["annotation_sources"],
+        subset = CFG_NICHE["range_models"].get("annotation_subsets", {}),
+        min_prevalence = CFG_NICHE["range_models"]["min_prevalence"],
+    wildcard_constraints:
+        kind = "|".join(CFG_NICHE["range_models"]["annotation_sources"])
+    threads: 2
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_annotation_table.py"
+
+
+rule realised_range_models:
+    input:
+        niche       = OUT["niche_csv"],
+        species_map = SPECIES_MAP,
+        tables      = [RANGE_TABLE_PATHS[t] for t in RANGE_TABLES_NEEDED],
+    output:
+        metrics          = "results/niche/range_models_metrics.csv",
+        cv_predictions   = "results/niche/range_models_cv_predictions.csv",
+        predicted_ranges = "results/niche/predicted_realised_ranges.csv",
+    params:
+        cfg = CFG_NICHE, table_paths = RANGE_TABLE_PATHS
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 6, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/realised_range_models.py"
+
+
 rule realised_niche:
     input:
         species_map  = SPECIES_MAP,
