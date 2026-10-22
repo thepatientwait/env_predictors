@@ -201,7 +201,7 @@ def main():
     if n_outside:
         logger.info(f'{n_outside} outlying points fall outside the plotted axis limits')
 
-    n = len(GROUP_FACTORS)
+    n = len(GROUP_FACTORS) + 1          # + one panel coloured by the label itself
     ncols = 2 if n > 1 else 1
     nrows = int(np.ceil(n / ncols))
     fig, axes = plt.subplots(
@@ -213,6 +213,23 @@ def main():
     for ax, factor in zip(flat_axes, GROUP_FACTORS):
         logger.info(f'Plotting {factor}...')
         plot_factor(ax, coords, is_train, data[factor].to_list(), factor, evr, xlim, ylim)
+
+    # label panel: the modelled value as a continuous colour map (clipped to the 1st-99th percentile)
+    ax = flat_axes[len(GROUP_FACTORS)]
+    y = data['target'].to_numpy().astype(float)
+    lo, hi = np.percentile(y, [1, 99])
+    order = np.argsort(y)                                   # high values drawn last
+    for mask, marker, edge, size in ((is_train, 'o', 'none', 14), (~is_train, '^', 'k', 20)):
+        idx = [i for i in order if mask[i]]
+        sc = ax.scatter(coords[idx, 0], coords[idx, 1], c=y[idx], cmap='viridis', vmin=lo, vmax=hi, s=size,
+                        marker=marker, edgecolors=edge, linewidths=0.4, alpha=0.85, rasterized=True)
+    if xlim is not None:
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)
+    ax.set_xlabel(f'PC1 ({evr[0] * 100:.1f}%)')
+    ax.set_ylabel(f'PC2 ({evr[1] * 100:.1f}%)')
+    ax.set_title(f'label: {TARGET_MAP.get(TARGET, TARGET)}')
+    fig.colorbar(sc, ax=ax, shrink=0.8, label=TARGET_MAP.get(TARGET, TARGET))
 
     for ax in flat_axes[n:]:
         ax.set_visible(False)
