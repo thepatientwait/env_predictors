@@ -39,14 +39,27 @@ BASE_RUNTIME = config.get('base_runtime', '1h')
 TOTAL_ATTEMPTS = config.get('total_attempts', 3)
 COUNT_THREADS = config.get('count_threads', 8)
 CHUNK_SIZE = int(config.get('chunk_size', 25))
-PER_GENOME_RUNTIME = config.get('per_genome_runtime', '10m')
+PER_GENOME_RUNTIME = config.get('per_genome_runtime', '15m')
 
 # Per-genome tool jobs are grouped in chunks of CHUNK_SIZE genomes that run one after another in a single cluster job
 # (one conda activation and one queue slot per chunk instead of per genome). Sequential execution comes from chaining:
 # genome i of a chunk takes the output of genome i-1 as an (unused) input, so the chunk is one connected component of
 # its group, i.e. one group job, whose layers are single jobs (threads = 1, memory = the largest job, runtime = the sum).
-PREV_ACC = {acc: ACCS[i - 1] for i, acc in enumerate(ACCS) if i % CHUNK_SIZE}
+# snakemake_mqsub converts the requested minutes to WHOLE hours (int(min/60)), so a chunk asking for < 60 min would get
+# walltime 0 and be killed at once. Chunks are therefore at least MIN_CHUNK genomes (a short tail is merged into the
+# previous chunk) and per_genome_runtime * MIN_CHUNK must be >= 60 min.
+MIN_CHUNK = 4
 
+
+def _chunk_starts(n, size):
+    starts = list(range(0, n, size))
+    if len(starts) > 1 and n - starts[-1] < MIN_CHUNK:
+        starts.pop()
+    return set(starts)
+
+
+_STARTS = _chunk_starts(len(ACCS), CHUNK_SIZE)
+PREV_ACC = {acc: ACCS[i - 1] for i, acc in enumerate(ACCS) if i not in _STARTS}
 
 def after_previous(subdir, suffix):
     def _input(wildcards):
@@ -130,7 +143,7 @@ rule barrnap:
     params:
         kingdom = barrnap_kingdom,
     resources:
-        mem_mb = get_mem_mb(BASE_MEM_MB * 2),
+        mem_mb = get_mem_mb(BASE_MEM_MB * 6),
         runtime = get_runtime(PER_GENOME_RUNTIME)
     threads: 1
     retries: 3
@@ -205,7 +218,7 @@ rule genome_spot_features:
     output:
         species_output = OUTPUT_DIR / 'individual' / 'genome_spot' / '{globdb_acc}.csv'
     resources:
-        mem_mb = get_mem_mb(BASE_MEM_MB),
+        mem_mb = get_mem_mb(BASE_MEM_MB * 4),
         runtime = get_runtime(PER_GENOME_RUNTIME)
     threads: 1
     retries: 3

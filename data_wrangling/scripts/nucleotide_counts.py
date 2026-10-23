@@ -56,7 +56,9 @@ def main():
 
     out = snakemake.output["batch_output"]
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    pl.from_dicts(rows, infer_schema_length=None).write_csv(out)
+    # tRNA anticodons / rRNA subunits are only listed for genomes that have them: absent = a count of 0, not missing
+    table = pl.from_dicts(rows, infer_schema_length=None).with_columns(pl.exclude('acc').fill_null(0))
+    table.write_csv(out)
     logger.info(f"wrote {out}: {len(rows)} genomes")
 
 
