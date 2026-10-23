@@ -63,6 +63,7 @@ biopython = "*"
 joblib = "*"
 scikit-learn = "*"
 requests = "*"
+hmmlearn = "*"          # GenomeSPOT signal-peptide HMM (joblib pickle) needs it
 
 # external RNA gene finders, kept separate so their (bioconda) dependencies cannot constrain the others
 [feature.rna-tools.dependencies]
