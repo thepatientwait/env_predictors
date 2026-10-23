@@ -76,6 +76,9 @@ data_wrangling:
       # the time budget of EACH tool: the job asks for 3x this. mqsub rounds the job's minutes DOWN to whole hours (0 h = killed at
       # once), so keep 3 x per_genome_runtime >= 60 min. Measured: ~15 s per tool and genome.
       per_genome_runtime: "40m"
+      # memory request of the per-batch protein 2-/3-mer job (first attempt; doubles on retries). Measured ~2.3 MB per genome
+      # -> ~13 GB for 5,000 genomes; scale it with batch_size.
+      protein_kmers_mem_mb: 20000
       # local batch dispatchers allowed at once (one nested snakemake each; head node has 8 GB)
       dispatch_slots: 5
 

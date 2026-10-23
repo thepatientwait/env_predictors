@@ -494,7 +494,7 @@ def dispatch_settings(output_dir):
         "nolock": CFG_SPECIES["nolock"], "batch_base_mem_mb": CFG_SPECIES["batch_base_mem_mb"],
         "batch_base_runtime": CFG_SPECIES["batch_base_runtime"], "per_genome_runtime": CFG_SPECIES["per_genome_runtime"],
         "total_attempts": TOTAL_ATTEMPTS,
-        "count_threads": CFG_SPECIES["count_threads"], "pixi_envs_dir": config.get("pixi_envs_dir"),
+        "count_threads": CFG_SPECIES["count_threads"], "protein_kmers_mem_mb": CFG_SPECIES["protein_kmers_mem_mb"], "pixi_envs_dir": config.get("pixi_envs_dir"),
     })
 
 

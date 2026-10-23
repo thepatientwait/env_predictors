@@ -135,6 +135,7 @@ def build_batch_config(args, settings):
         "per_genome_runtime": settings["per_genome_runtime"],
         "total_attempts": settings["total_attempts"],
         "count_threads": settings["count_threads"],
+        "protein_kmers_mem_mb": settings["protein_kmers_mem_mb"],
     }
     if settings.get("pixi_envs_dir"):
         config["pixi_envs_dir"] = settings["pixi_envs_dir"]

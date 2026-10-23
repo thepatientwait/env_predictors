@@ -38,6 +38,9 @@ BASE_MEM_MB = config.get('base_mem_mb', 500)
 BASE_RUNTIME = config.get('base_runtime', '1h')
 TOTAL_ATTEMPTS = config.get('total_attempts', 3)
 COUNT_THREADS = config.get('count_threads', 8)
+# protein_kmers builds one dict row per genome (8,400 columns): measured ~2.3 MB per genome in the parent process, so ~13 GB for
+# 5,000 genomes (the old 2 GB request was killed at 7 GB). Retries double it.
+PROTEIN_KMERS_MEM_MB = int(config.get('protein_kmers_mem_mb', 20000))
 PER_GENOME_RUNTIME = config.get('per_genome_runtime', '40m')
 
 # One snakemake group job per genome: barrnap -> tRNAscan-SE -> GenomeSPOT run one after another in a single cluster job
@@ -250,7 +253,7 @@ rule protein_kmers:
         logfile = f'logs/species_features/batch_{BATCH_ID}/protein_kmers.log',
         accs = ACCS,
     resources:
-        mem_mb = get_mem_mb(BASE_MEM_MB * 4),
+        mem_mb = get_mem_mb(PROTEIN_KMERS_MEM_MB),
         runtime = get_runtime(BASE_RUNTIME),
         attempt_no = lambda wildcards, attempt: attempt,
     threads: COUNT_THREADS
