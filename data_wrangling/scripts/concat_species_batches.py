@@ -10,7 +10,10 @@ from log_config import configure_logger  # redirects stdout/stderr to the rule's
 
 logger = configure_logger(__file__)
 
-files = list(snakemake.input["batch_files"])
+files = list(snakemake.params["batch_files"])
+missing = [f for f in files if not os.path.exists(f)]
+if missing:
+    raise FileNotFoundError(f"{len(missing)} batch tables missing although their done-markers exist, e.g. {missing[:2]}")
 out = snakemake.output["full_output"]
 
 columns = []

@@ -118,9 +118,15 @@ rule barrnap:
         if [ {resources.attempt_no} -eq 1 ]; then : > {params.logfile}; fi
         exec >> {params.logfile} 2>&1
         echo "=== barrnap, attempt {resources.attempt_no}, $(date '+%F %T') ==="
+        # barrnap writes "barrnap.bed" into its working directory; concurrent jobs sharing one directory overwrite each other's
+        # file and fail in bedtools getfasta, so every job works in its own temporary directory (all paths here are absolute)
+        work=$(mktemp -d)
+        cd $work
         zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
             | barrnap -q -k {params.kingdom} -o {output.fasta} /dev/stdin > /dev/null
         touch {output.fasta}
+        cd /
+        rm -rf $work
         """
 
 

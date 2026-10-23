@@ -179,6 +179,10 @@ CFG_SPECIES                 = DW_CFG["runtime"]["species_subworkflow"]
 SPECIES_FEATURE_TYPES       = CFG_SPECIES["feature_types"]
 SPECIES_V2_DIR              = local_path(PATHS_OUTPUTS["species_v2_dir"])
 SPECIES_BATCH_PATTERN       = SPECIES_V2_DIR / "batches" / "{feature_type}" / "batch_{batch_id}.csv"
+# A dispatcher's declared output is a small marker, NOT the batch tables: snakemake deletes the outputs of a failed job, and a
+# batch that fails at its last step (e.g. one retried job out of memory) would otherwise lose the tables it already wrote.
+SPECIES_BATCH_DONE          = SPECIES_V2_DIR / "batches" / "done" / "batch_{batch_id}.done"
+TEST_BATCH_DONE             = local_path(PATHS_OUTPUTS["test_features_dir"]) / "test.done"
 TEST_BATCH_DIR              = local_path(PATHS_OUTPUTS["test_features_dir"])
 SPECIES_FEATURES_VERSION    = DW_CFG["species_features"]["use_version"]
 
@@ -503,7 +507,7 @@ def dispatch_settings(output_dir):
 # `dispatch_slots` dispatchers run at once (head-node memory); each uses one CPU.
 rule run_species_feature_batches:
     output:
-        batch_files = expand(str(SPECIES_BATCH_PATTERN), feature_type=SPECIES_FEATURE_TYPES, allow_missing=True)
+        done = str(SPECIES_BATCH_DONE)
     params:
         settings = dispatch_settings(SPECIES_V2_DIR / "batches"),
     threads: 1
@@ -513,12 +517,13 @@ rule run_species_feature_batches:
         "logs/run_species_feature_batches/{batch_id}.log"
     shell:
         "python scripts/dispatch_batch.py --batch-id {wildcards.batch_id} --log {log} --settings {params.settings:q}"
+        " && touch {output.done}"
 
 
 # a few genomes only: checks the whole chain (tools, counting, merge) before launching all batches
 rule species_test_batch:
     output:
-        expand(str(TEST_BATCH_DIR / '{feature_type}' / 'batch_test.csv'), feature_type=SPECIES_FEATURE_TYPES)
+        done = str(TEST_BATCH_DONE)
     params:
         settings = dispatch_settings(TEST_BATCH_DIR),
         n = CFG_SPECIES["test_genomes"],
@@ -529,16 +534,18 @@ rule species_test_batch:
         "logs/species_test_batch.log"
     shell:
         "python scripts/dispatch_batch.py --batch-id test --n-genomes {params.n} --log {log} --settings {params.settings:q}"
+        " && touch {output.done}"
 
 
 rule concat_all_species_features:
     input:
-        batch_files = lambda wildcards: expand(str(SPECIES_BATCH_PATTERN), batch_id=BATCH_IDS,
-                                               feature_type=wildcards.feature_type)
+        done = expand(str(SPECIES_BATCH_DONE), batch_id=BATCH_IDS)
     output:
         full_output = str(SPECIES_V2_DIR / '{feature_type}.csv')
     params:
         logfile = "logs/concat_all_species_features/{feature_type}.log",
+        batch_files = lambda wildcards: expand(str(SPECIES_BATCH_PATTERN), batch_id=BATCH_IDS,
+                                               feature_type=wildcards.feature_type),
     wildcard_constraints:
         feature_type = "|".join(SPECIES_FEATURE_TYPES)
     resources:

@@ -73,6 +73,13 @@ snakemake). It forwards Ctrl-C/kill to the nested run.
   tools one after another: 1 CPU, memory = the largest of the three, runtime = their sum. Every rule keeps its own conda
   environment. `per_genome_runtime` (40m) is the budget of each tool; `snakemake_mqsub` rounds the job's minutes DOWN to whole
   hours (0 h = killed at once), so keep 3 x it >= 60 min.
+* **A failed batch keeps its tables:** the dispatch rules' declared outputs are small markers (`batches/done/batch_<id>.done`,
+  `test_features/test.done`, touched only after the nested run succeeds), not the batch tables. Snakemake deletes the outputs of a
+  failed job, so with the tables as outputs a batch failing at its last step lost everything it had written. The concat rule depends
+  on the markers and reads the tables via `params`. To redo a batch whose markers are missing, rerun its command: finished
+  per-genome outputs are kept and only the missing steps run.
+* **barrnap** writes `barrnap.bed` into its working directory, so concurrent jobs in one directory overwrote each other's file
+  (`bedtools getfasta` errors, recovered by retries). Each barrnap job now runs in its own `mktemp -d` directory.
 * **Memory:** the snakefile no longer holds three dicts of 306k paths. `outputs/features/species_v2/manifest.parquet`
   (acc, batch, domain, genome/cds/protein path) is built at parse time when missing or stale (patterns, labels file or
   batch size changed; first build globs 306k files, about 6 min) and each dispatcher reads only its own rows.
