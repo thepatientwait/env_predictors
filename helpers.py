@@ -19,19 +19,17 @@ def with_feature_root(path_pattern, feature_root):
     return path_pattern.replace("{feature_root}", Path(feature_root).as_posix())
 
 
-def get_mem_mb(base_mem_mb, total_attempts):
+# Retry resources grow with every attempt (memory doubles, runtime and threads scale with the attempt number); the last
+# attempt is NOT a reduced "graceful" one. `total_attempts` is kept for the call signature only.
+def get_mem_mb(base_mem_mb, total_attempts=None):
     def _get_mem_mb(wildcards, attempt):
-        if attempt == total_attempts:
-            return base_mem_mb
         return base_mem_mb * (2 ** (attempt - 1))
 
     return _get_mem_mb
 
 
-def get_runtime(base_runtime, total_attempts):
+def get_runtime(base_runtime, total_attempts=None):
     def _get_runtime(wildcards, attempt):
-        if attempt == total_attempts:
-            return "1h"
         time = int("".join([char for char in base_runtime if char.isdigit()]))
         unit = "".join([char for char in base_runtime if not char.isdigit()])
         return f"{int(time * attempt)}{unit}"
@@ -39,10 +37,8 @@ def get_runtime(base_runtime, total_attempts):
     return _get_runtime
 
 
-def get_threads(base_threads, total_attempts):
+def get_threads(base_threads, total_attempts=None):
     def _get_threads(wildcards, attempt):
-        if attempt == total_attempts:
-            return base_threads
         return base_threads * attempt
 
     return _get_threads

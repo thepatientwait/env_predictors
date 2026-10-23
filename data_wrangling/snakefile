@@ -330,6 +330,7 @@ rule ecological_samples:
         dates                   = DATES,
         depth                   = DEPTH
     params:
+        logfile = "logs/ecological_samples.log",
         mbp_cutoff              = MBP_CUTOFF,
         cov_cutoff              = COV_CUTOFF,
         dominated_cutoff        = DOMINATED_SAMPLE_CUTOFF
@@ -340,8 +341,6 @@ rule ecological_samples:
         filtered_samples        = ECOLOGICAL_SAMPLES,
         filtered_relabund       = FILTERED_RELABUND,
         filtered_relabund_spp   = FILTERED_RELABUND_SPP,
-    log:
-        "logs/ecological_samples.log"
     conda:
         env("tabular")
     script:
@@ -353,9 +352,9 @@ rule globdb_species_map:
         taxonomy = GLOBDB_TAXONOMY
     output:
         species_map = GLOBDB_SPECIES_MAP
+    params:
+        logfile = "logs/globdb_species_map.log",
     threads: 1
-    log:
-        "logs/globdb_species_map.log"
     conda:
         env("tabular")
     script:
@@ -389,6 +388,7 @@ rule ecoregions:
     input:
         input                   = ECOLOGICAL_SAMPLES
     params:
+        logfile = "logs/ecoregions.log",
         terrestrial_ecoregions  = TERRESTRIAL_ECOREGIONS,
         marine_ecoregions       = MARINE_ECOREGIONS
     resources:
@@ -396,8 +396,6 @@ rule ecoregions:
     threads: 1
     output:
         output                  = OUTPUT_ECOREGIONS
-    log:
-        "logs/ecoregions.log"
     conda:
         env("geo")
     script:
@@ -418,10 +416,10 @@ rule ocean_annotations:
     output:
         output                  = OUTPUT_OCEAN,
         glodap_output           = OUTPUT_GLODAP
+    params:
+        logfile = "logs/ocean_annotations.log",
     resources:
         mem_mb                  = 50000
-    log:
-        "logs/ocean_annotations.log"
     conda:
         env("annotation")
     script:
@@ -431,13 +429,12 @@ rule land_annotations:
     input:
         filtered_samples        = ECOLOGICAL_SAMPLES,
     params:
+        logfile = "logs/land_annotations.log",
         nc_path                 = 'data/climatology/'
     output:
         output                  = OUTPUT_LAND
         # output                  = "test_annotations.csv"
     threads: 10
-    log:
-        "logs/land_annotations.log"
     conda:
         env("annotation")
     script:
@@ -453,7 +450,7 @@ rule land_annotations:
 #         mem_mb                  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["collate_annotations"]["mem_mb_multiplier"], TOTAL_ATTEMPTS),
 #         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
 #     threads: 1
-#     retries: TOTAL_ATTEMPTS
+#     retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
 #     output:
 #         output                  = EGGNOG
 #     script:
@@ -466,7 +463,7 @@ rule land_annotations:
 #         mem_mb                  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["collate_annotations"]["mem_mb_multiplier"], TOTAL_ATTEMPTS),
 #         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
 #     threads: 1
-#     retries: TOTAL_ATTEMPTS
+#     retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
 #     output:
 #         output                  = KEGG
 #     script:
@@ -496,7 +493,7 @@ def dispatch_settings(output_dir):
         "rerun_incomplete": CFG_SPECIES["rerun_incomplete"], "use_conda": CFG_SPECIES["use_conda"],
         "nolock": CFG_SPECIES["nolock"], "batch_base_mem_mb": CFG_SPECIES["batch_base_mem_mb"],
         "batch_base_runtime": CFG_SPECIES["batch_base_runtime"], "per_genome_runtime": CFG_SPECIES["per_genome_runtime"],
-        "chunk_size": CFG_SPECIES["chunk_size"], "total_attempts": TOTAL_ATTEMPTS,
+        "total_attempts": TOTAL_ATTEMPTS,
         "count_threads": CFG_SPECIES["count_threads"], "pixi_envs_dir": config.get("pixi_envs_dir"),
     })
 
@@ -540,15 +537,15 @@ rule concat_all_species_features:
                                                feature_type=wildcards.feature_type)
     output:
         full_output = str(SPECIES_V2_DIR / '{feature_type}.csv')
+    params:
+        logfile = "logs/concat_all_species_features/{feature_type}.log",
     wildcard_constraints:
         feature_type = "|".join(SPECIES_FEATURE_TYPES)
     resources:
         mem_mb = get_mem_mb(CFG_RULE_RESOURCES["concat_species_features"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
-    retries: TOTAL_ATTEMPTS
-    log:
-        "logs/concat_all_species_features/{feature_type}.log"
+    retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:
         env("tabular")
     script:
@@ -569,13 +566,13 @@ rule kegg_features:
     output:
         module_output           = SAMPLE_KEGG_MODULES,
         pathway_output          = SAMPLE_KEGG_PATHWAYS
+    params:
+        logfile = "logs/kegg_features.log",
     resources:
         mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["kegg_features"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 2
-    retries: TOTAL_ATTEMPTS
-    log:
-        "logs/kegg_features.log"
+    retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:
         env("tabular")
     script:
@@ -590,6 +587,7 @@ rule sample_wise_features:
         tax_acc_map             = GLOBDB_SPECIES_MAP,
         species_wise_features   = lambda wildcards: FULL_SPECIES_FEATURE_MAP[wildcards.feature_type]
     params:
+        logfile = "logs/sample_wise_features/{feature_type}~{agg}~{weight}.log",
         aggregation_method      = lambda wildcards: [wildcards.agg],
         weighting_strategy      = lambda wildcards: [wildcards.weight],
         uncommon_feature_cutoff = CFG_FILTERING["uncommon_feature_cutoff"],
@@ -600,9 +598,7 @@ rule sample_wise_features:
         mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["sample_wise_features"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
-    retries: TOTAL_ATTEMPTS
-    log:
-        "logs/sample_wise_features/{feature_type}~{agg}~{weight}.log"
+    retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:
         env("tabular")
     script:
@@ -616,15 +612,15 @@ rule taxonomic_features:
         relabund                = FILTERED_RELABUND
     output:
         output                  = SAMPLE_RANK_RELABUND
+    params:
+        logfile = "logs/taxonomic_features/{rank}.log",
     wildcard_constraints:
         rank="|".join(TAXONOMIC_LEVELS)
     resources:
         mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["taxonomic_features"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
-    retries: TOTAL_ATTEMPTS
-    log:
-        "logs/taxonomic_features/{rank}.log"
+    retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:
         env("tabular")
     script:
@@ -640,6 +636,7 @@ rule split_data:
         meta                    = META,
         labels                  = LABELS,  # Pass the list of label files
     params:
+        logfile = "logs/split_data.log",
         # Gridded products are read as-is and deliberately NOT declared as inputs: that would put the
         # slow/networked ocean_annotations + land_annotations rules in every DAG. Create them with
         #   snakemake ocean_annotations land_annotations
@@ -651,9 +648,7 @@ rule split_data:
         mem_mb                  = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
-    retries: TOTAL_ATTEMPTS
-    log:
-        "logs/split_data.log"
+    retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:
         env("tabular")
     script:

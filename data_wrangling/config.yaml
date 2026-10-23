@@ -72,12 +72,10 @@ data_wrangling:
       nolock: true
       batch_base_mem_mb: 500
       batch_base_runtime: "1h"
-      # per-genome tool jobs (tRNAscan-SE, barrnap, GenomeSPOT) are chained in chunks of this many genomes that run
-      # sequentially in ONE cluster job (1 CPU); per_genome_runtime is the time budget of a single genome. Keep
-      # per_genome_runtime * 4 >= 60 min (mqsub rounds the job's minutes DOWN to whole hours; 0 h = killed at once).
-      # Measured on 5 genomes: ~15 s per genome per tool.
-      chunk_size: 25
-      per_genome_runtime: "15m"
+      # barrnap, tRNAscan-SE and GenomeSPOT run one after another as ONE cluster job per genome (1 CPU). per_genome_runtime is
+      # the time budget of EACH tool: the job asks for 3x this. mqsub rounds the job's minutes DOWN to whole hours (0 h = killed at
+      # once), so keep 3 x per_genome_runtime >= 60 min. Measured: ~15 s per tool and genome.
+      per_genome_runtime: "40m"
       # local batch dispatchers allowed at once (one nested snakemake each; head node has 8 GB)
       dispatch_slots: 5
 

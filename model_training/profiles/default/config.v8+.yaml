@@ -2,3 +2,6 @@
 software-deployment-method: conda
 conda-frontend: conda
 rerun-triggers: [mtime]
+# lets scripts/log_config.py append to a job's log on retries (see there)
+default-resources:
+  - attempt_no=attempt

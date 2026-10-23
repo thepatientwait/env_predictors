@@ -38,48 +38,32 @@ BASE_MEM_MB = config.get('base_mem_mb', 500)
 BASE_RUNTIME = config.get('base_runtime', '1h')
 TOTAL_ATTEMPTS = config.get('total_attempts', 3)
 COUNT_THREADS = config.get('count_threads', 8)
-CHUNK_SIZE = int(config.get('chunk_size', 25))
-PER_GENOME_RUNTIME = config.get('per_genome_runtime', '15m')
+PER_GENOME_RUNTIME = config.get('per_genome_runtime', '40m')
 
-# Per-genome tool jobs are grouped in chunks of CHUNK_SIZE genomes that run one after another in a single cluster job
-# (one conda activation and one queue slot per chunk instead of per genome). Sequential execution comes from chaining:
-# genome i of a chunk takes the output of genome i-1 as an (unused) input, so the chunk is one connected component of
-# its group, i.e. one group job, whose layers are single jobs (threads = 1, memory = the largest job, runtime = the sum).
-# snakemake_mqsub converts the requested minutes to WHOLE hours (int(min/60)), so a chunk asking for < 60 min would get
-# walltime 0 and be killed at once. Chunks are therefore at least MIN_CHUNK genomes (a short tail is merged into the
-# previous chunk) and per_genome_runtime * MIN_CHUNK must be >= 60 min.
-MIN_CHUNK = 4
-
-
-def _chunk_starts(n, size):
-    starts = list(range(0, n, size))
-    if len(starts) > 1 and n - starts[-1] < MIN_CHUNK:
-        starts.pop()
-    return set(starts)
+# One snakemake group job per genome: barrnap -> tRNAscan-SE -> GenomeSPOT run one after another in a single cluster job
+# (1 CPU, memory = the largest of the three, runtime = their sum). The order comes from chaining each rule on the previous
+# rule's output (an input that is not otherwise used). Each rule keeps its own conda environment.
+# snakemake_mqsub converts the requested minutes to WHOLE hours (int(min/60)); a job asking for < 60 min gets walltime 0
+# and is killed at once, so 3 x per_genome_runtime must be >= 60 min.
+#
+# All three rules write to ONE log per genome (logs/species_features/batch_<id>/<acc>.log). It is not a `log:` file because
+# snakemake deletes declared log files at the start of every attempt, which would erase earlier attempts: attempt 1 of the
+# first rule (barrnap) truncates the file, everything else appends, each section starts with a header line.
+TOTAL_RETRIES = TOTAL_ATTEMPTS - 1
 
 
-_STARTS = _chunk_starts(len(ACCS), CHUNK_SIZE)
-PREV_ACC = {acc: ACCS[i - 1] for i, acc in enumerate(ACCS) if i not in _STARTS}
-
-def after_previous(subdir, suffix):
-    def _input(wildcards):
-        prev = PREV_ACC.get(wildcards.globdb_acc)
-        return [str(OUTPUT_DIR / 'individual' / subdir / f'{prev}{suffix}')] if prev else []
-    return _input
+def genome_log(wildcards):
+    return str(Path('logs') / 'species_features' / f'batch_{BATCH_ID}' / f'{wildcards.globdb_acc}.log')
 
 
 def get_mem_mb(base_mem_mb):
     def _get_mem_mb(wildcards, attempt):
-        if attempt == TOTAL_ATTEMPTS:
-            return base_mem_mb
         return base_mem_mb * (2 ** (attempt - 1))
     return _get_mem_mb
 
 
 def get_runtime(base_runtime='12h'):
     def _get_runtime(wildcards, attempt):
-        if attempt == TOTAL_ATTEMPTS:
-            return '1h'
         time = int(''.join([char for char in base_runtime if char.isdigit()]))
         unit = ''.join([char for char in base_runtime if not char.isdigit()])
         return f'{int(time * attempt)}{unit}'
@@ -105,59 +89,64 @@ rule all:
         [batch_files(ft) for ft in FEATURE_TYPES]
 
 
-# RNA tools: one job per genome, raw output kept only until it is consolidated
-# ------------------------------------------------------------------------
-rule trnascan:
+# Per-genome tools: one group job per genome (barrnap -> tRNAscan-SE -> GenomeSPOT), see the header comment above
+# ---------------------------------------------------------------------------------------------------------------
+rule barrnap:
     input:
         fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
-        order = after_previous('trnascan', '.fa'),
     output:
-        fasta = temp(OUTPUT_DIR / 'individual' / 'trnascan' / '{globdb_acc}.fa'),
+        fasta = temp(OUTPUT_DIR / 'individual' / 'barrnap' / '{globdb_acc}.fa'),
+    params:
+        kingdom = barrnap_kingdom,
+        logfile = genome_log,
+        log_first = True,
     resources:
-        mem_mb = get_mem_mb(BASE_MEM_MB * 2),
-        runtime = get_runtime(PER_GENOME_RUNTIME)
+        mem_mb = get_mem_mb(BASE_MEM_MB * 6),
+        runtime = get_runtime(PER_GENOME_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: 1
-    retries: 3
-    group: "trnascan"
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/trnascan/{{globdb_acc}}.log'
+    retries: TOTAL_RETRIES
+    group: "genome"
     conda:
         env("rna-tools")
     shell:
         """
-        exec > {log} 2>&1
+        mkdir -p $(dirname {params.logfile})
+        if [ {resources.attempt_no} -eq 1 ]; then : > {params.logfile}; fi
+        exec >> {params.logfile} 2>&1
+        echo "=== barrnap, attempt {resources.attempt_no}, $(date '+%F %T') ==="
+        zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
+            | barrnap -q -k {params.kingdom} -o {output.fasta} /dev/stdin > /dev/null
+        touch {output.fasta}
+        """
+
+
+rule trnascan:
+    input:
+        fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
+        order = OUTPUT_DIR / 'individual' / 'barrnap' / '{globdb_acc}.fa',      # run after barrnap (same group job)
+    output:
+        fasta = temp(OUTPUT_DIR / 'individual' / 'trnascan' / '{globdb_acc}.fa'),
+    params:
+        logfile = genome_log,
+    resources:
+        mem_mb = get_mem_mb(BASE_MEM_MB * 2),
+        runtime = get_runtime(PER_GENOME_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
+    threads: 1
+    retries: TOTAL_RETRIES
+    group: "genome"
+    conda:
+        env("rna-tools")
+    shell:
+        """
+        exec >> {params.logfile} 2>&1
+        echo "=== trnascan, attempt {resources.attempt_no}, $(date '+%F %T') ==="
         tmp=$(mktemp -d)
         zcat -f {input.fna} > $tmp/genome.fna
         tRNAscan-SE -qGQ $tmp/genome.fna -a {output.fasta}
         touch {output.fasta}
         rm -rf $tmp
-        """
-
-
-rule barrnap:
-    input:
-        fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
-        order = after_previous('barrnap', '.fa'),
-    output:
-        fasta = temp(OUTPUT_DIR / 'individual' / 'barrnap' / '{globdb_acc}.fa'),
-    params:
-        kingdom = barrnap_kingdom,
-    resources:
-        mem_mb = get_mem_mb(BASE_MEM_MB * 6),
-        runtime = get_runtime(PER_GENOME_RUNTIME)
-    threads: 1
-    retries: 3
-    group: "barrnap"
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/barrnap/{{globdb_acc}}.log'
-    conda:
-        env("rna-tools")
-    shell:
-        """
-        exec > {log} 2>&1
-        zcat -f {input.fna} | sed 's/[K,M,R,S,W,Y]/N/g; s/^[ACGT][ACGT][ACGT][ACGT]/GATC/' \
-            | barrnap -q -k {params.kingdom} -o {output.fasta} /dev/stdin > /dev/null
-        touch {output.fasta}
         """
 
 
@@ -167,16 +156,16 @@ rule consolidate_rna:
     output:
         consolidated = OUTPUT_DIR / 'rna' / '{tool}' / f'batch_{BATCH_ID}.fa.gz',
     params:
+        logfile = f'logs/species_features/batch_{BATCH_ID}/consolidate_rna/{{tool}}.log',
         accs = ACCS,
     wildcard_constraints:
         tool = "trnascan|barrnap"
     resources:
         mem_mb = get_mem_mb(2000),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(BASE_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: 1
-    retries: 3
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/consolidate_rna/{{tool}}.log'
+    retries: TOTAL_RETRIES
     conda:
         env("genomes")
     script:
@@ -194,14 +183,14 @@ rule nucleotide_counts:
     output:
         batch_output = OUTPUT_DIR / 'nucleotide' / f'batch_{BATCH_ID}.csv'
     params:
+        logfile = f'logs/species_features/batch_{BATCH_ID}/nucleotide_counts.log',
         accs = ACCS,
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB * 4),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(BASE_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: COUNT_THREADS
-    retries: 3
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/nucleotide_counts.log'
+    retries: TOTAL_RETRIES
     conda:
         env("genomes")
     script:
@@ -214,17 +203,19 @@ rule genome_spot_features:
     input:
         full_fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
         coding_faa = lambda wildcards: PROTEIN_BATCH[wildcards.globdb_acc],
-        order = after_previous('genome_spot', '.csv'),
+        order = OUTPUT_DIR / 'individual' / 'trnascan' / '{globdb_acc}.fa',     # run after tRNAscan-SE (same group job)
     output:
         species_output = OUTPUT_DIR / 'individual' / 'genome_spot' / '{globdb_acc}.csv'
+    params:
+        logfile = genome_log,
+        log_first = False,
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB * 4),
-        runtime = get_runtime(PER_GENOME_RUNTIME)
+        runtime = get_runtime(PER_GENOME_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: 1
-    retries: 3
-    group: "genome_spot_features"
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/genome_spot_features/{{globdb_acc}}.log'
+    retries: TOTAL_RETRIES
+    group: "genome"
     conda:
         env("genomes")
     script:
@@ -236,13 +227,14 @@ rule concat_genome_spot:
         species_files = lambda wildcards: [OUTPUT_DIR / 'individual' / 'genome_spot' / f'{acc}.csv' for acc in ACCS],
     output:
         batch_output = OUTPUT_DIR / 'genome_spot_base' / f'batch_{BATCH_ID}.csv'
+    params:
+        logfile = f'logs/species_features/batch_{BATCH_ID}/concat_genome_spot.log',
     resources:
         mem_mb = get_mem_mb(8000),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(BASE_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: 1
-    retries: 3
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/concat_genome_spot.log'
+    retries: TOTAL_RETRIES
     conda:
         env("genomes")
     script:
@@ -255,14 +247,14 @@ rule protein_kmers:
     output:
         batch_output = OUTPUT_DIR / 'protein_kmer' / f'batch_{BATCH_ID}.csv'
     params:
+        logfile = f'logs/species_features/batch_{BATCH_ID}/protein_kmers.log',
         accs = ACCS,
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB * 4),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(BASE_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: COUNT_THREADS
-    retries: 3
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/protein_kmers.log'
+    retries: TOTAL_RETRIES
     conda:
         env("genomes")
     script:
@@ -275,13 +267,14 @@ rule merge_genome_spot:
         protein_kmer = OUTPUT_DIR / 'protein_kmer' / f'batch_{BATCH_ID}.csv',
     output:
         batch_output = OUTPUT_DIR / 'genome_spot' / f'batch_{BATCH_ID}.csv'
+    params:
+        logfile = f'logs/species_features/batch_{BATCH_ID}/merge_genome_spot.log',
     resources:
         mem_mb = get_mem_mb(8000),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(BASE_RUNTIME),
+        attempt_no = lambda wildcards, attempt: attempt,
     threads: 1
-    retries: 3
-    log:
-        f'logs/species_features/batch_{BATCH_ID}/merge_genome_spot.log'
+    retries: TOTAL_RETRIES
     conda:
         env("genomes")
     script:

@@ -29,6 +29,7 @@ RE_ERROR = re.compile(r"^\s*Error in rule (\S+?):")
 RE_RESTART = re.compile(r"^Trying to restart job")
 RE_SUBMITTED = re.compile(r"^Submitted (group )?job")
 RE_STEPS = re.compile(r"^(\d+) of (\d+) steps")
+RE_DETAIL = re.compile(r"^\s+(message|external_jobid|jobid|log): (.*)$")
 
 
 class Progress:
@@ -42,6 +43,8 @@ class Progress:
         self.submitted = 0
         self.steps = (0, 0)
         self._in_stats = False
+        self.failures = []           # most recent failed jobs: rule, scheduler job id, message
+        self._failure = None
 
     def feed(self, line):
         line = line.rstrip("\n")
@@ -56,6 +59,12 @@ class Progress:
             if line.startswith("total") or not line.strip():
                 self._in_stats = False
             return False
+        if self._failure is not None:
+            d = RE_DETAIL.match(line)
+            if d:
+                self._failure[d.group(1)] = d.group(2)[:200]
+                return False
+            self._failure = None
         m = RE_FINISHED.match(line)
         if m:
             self.done[m.group(1)] = self.done.get(m.group(1), 0) + 1
@@ -63,6 +72,9 @@ class Progress:
         m = RE_ERROR.match(line)
         if m:
             self.errors[m.group(1)] = self.errors.get(m.group(1), 0) + 1
+            self._failure = {"rule": m.group(1)}
+            self.failures.append(self._failure)
+            del self.failures[:-20]
             return True
         if RE_RESTART.match(line):
             self.retries += 1
@@ -79,7 +91,7 @@ class Progress:
     def snapshot(self):
         return {"per_rule": {r: [self.done.get(r, 0), n] for r, n in self.total.items()},
                 "steps": list(self.steps), "errors": dict(self.errors), "retries": self.retries,
-                "submitted": self.submitted}
+                "submitted": self.submitted, "failures": self.failures[-20:]}
 
 
 def peak_rss_mb(pid):
@@ -121,7 +133,6 @@ def build_batch_config(args, settings):
         "base_mem_mb": settings["batch_base_mem_mb"],
         "base_runtime": settings["batch_base_runtime"],
         "per_genome_runtime": settings["per_genome_runtime"],
-        "chunk_size": settings["chunk_size"],
         "total_attempts": settings["total_attempts"],
         "count_threads": settings["count_threads"],
     }
@@ -135,12 +146,12 @@ def build_batch_config(args, settings):
 
 
 def nested_command(settings, config_file):
-    # each chunk of genomes is one connected component (see after_previous() in species_features.smk) = one group job
+    # the three per-genome tools form one group job per genome (rules are chained in species_features.smk)
     cmd = [sys.executable, "-m", "snakemake",
            "--snakefile", settings["snakefile"], "--configfile", str(config_file),
            "-j", str(settings["jobs"]), "--keep-going",
            "--scheduler", "greedy", "--max-status-checks-per-second", "2",
-           "--group-components", "trnascan=1", "barrnap=1", "genome_spot_features=1"]
+           "--group-components", "genome=1"]
     if settings.get("profile"):
         profile = os.path.expanduser(settings["profile"])
         if os.sep in profile and not os.path.isdir(profile):
@@ -240,7 +251,9 @@ def main():
 
     took = fmt_duration(state["finished"] - started)
     if code == 0:
-        print(f"{tag} done in {took}", flush=True)
+        n_failed = sum(progress.errors.values())
+        note = f" (recovered after {progress.retries} retries; {n_failed} job failures, see {args.log})" if progress.retries else ""
+        print(f"{tag} done in {took}{note}", flush=True)
     else:
         failed = ", ".join(f"{r} x{c}" for r, c in progress.errors.items()) or "see log"
         print(f"{tag} {state['state'].upper()} after {took} (exit {code}; errors: {failed}); log: {args.log}", flush=True)

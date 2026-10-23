@@ -36,13 +36,22 @@ Snakemake builds what you ask for. `rule all` is what you get with no target. An
 
 ### Logs
 
-Every rule has a `log:` file in its workflow directory: `logs/<rule>/<wildcards>.log` (or `logs/<rule>.log`).
-Stdout and stderr (python `logging`, `print`, subprocess output, tracebacks) go into it and it is overwritten on every
-(re)run, including retries. `script:` rules do this in `scripts/log_config.py` (`configure_logger` redirects fd 1/2 to
-`snakemake.log[0]`), `shell:` rules start with `exec > {log} 2>&1`, and the nested species-batch runs write the nested
-snakemake's output to `logs/run_species_feature_batches/<batch>.log` plus per-genome logs under
-`logs/species_features/batch_<id>/`. The raw PBS files stay in `~/qsub_logs`; a job killed by OOM or walltime may leave an
-empty log, so look there too.
+Every rule names a log file in `params: logfile=...` (`logs/<rule>/<wildcards>.log`, or `logs/<rule>.log`) rather than `log:`,
+because snakemake deletes declared log files at the start of every attempt. Stdout and stderr (python `logging`, `print`,
+subprocess output, tracebacks) go into it: `script:` rules via `scripts/log_config.py` (`configure_logger` redirects fd 1/2),
+shell rules with `exec >> file`. **Attempt 1 overwrites the file (a fresh run replaces the old log); retries append**, each
+section starting with `=== rule, attempt N, time ===`. The attempt number is the resource `attempt_no`
+(`default-resources: attempt_no=attempt` in each `profiles/default`).
+
+Species workflow: one log per genome, `logs/species_features/batch_<id>/<acc>.log`, shared by barrnap, tRNAscan-SE and GenomeSPOT
+(barrnap truncates it on attempt 1, the others append); the batch-level rules have one log each. Local dispatchers
+(`run_species_feature_batches`, `species_test_batch`) use a plain `log:` file rewritten per run. Raw PBS output stays in
+`~/qsub_logs`; a job killed by OOM or walltime leaves little in the rule log, so look there too.
+
+**Retries:** resources grow with every attempt (`helpers.get_mem_mb/get_runtime/get_threads`: memory doubles, runtime and threads
+scale with the attempt number) - there is no reduced "graceful" last attempt. Snakemake's `retries` counts retries, so
+attempts = retries + 1 (`retries: TOTAL_ATTEMPTS - 1`). A failure re-runs the whole job (for species batches: all three tools of
+that genome).
 
 ### Species-feature batches: dispatch, chunks and monitoring
 
@@ -55,15 +64,15 @@ snakemake). It forwards Ctrl-C/kill to the nested run.
 * **Limit:** `species_subworkflow.dispatch_slots` (5) is registered as the resource `dispatch_slot`; every dispatcher uses
   one slot and one CPU, so at most 5 run at once (head node: 8 GB).
 * **Monitor:** `python scripts/monitor.py` (separate terminal; q quits and the dispatchers keep running) is a curses table in
-  the style of `mqwatch`: one row per batch (state R/D/F/?, time, done/total per tool, failed/retried, peak MB, progress bar),
-  a summary footer (running, done, failed, peak, ETA), colours, and keys `a` (hide/show finished) and `f` (failed only).
+  the style of `mqwatch`: one row per batch (state R/D/F/?, time, done/total per tool, retries, peak MB, percent done),
+  a dashed rule and a centred summary line at the bottom (running, done, failed, peak, ETA), colours, and keys `a` (hide/show finished) and `f` (failed only).
   Columns drop when the terminal is narrow. Only this process draws, so concurrent batches cannot clash. Without a terminal
   it prints a line per change; `--once` prints the table once.
-* **Chunks:** tRNAscan-SE, barrnap and GenomeSPOT run per genome, but `species_subworkflow.chunk_size` (25) genomes are chained
-  (genome i takes genome i-1's output as an unused input) so every chunk is one snakemake group job: one cluster job, 1 CPU,
-  genomes one after another, runtime = sum of `per_genome_runtime`. This turns about 15,000 jobs per batch into about 600
-  and needs one conda activation per chunk. (`--group-components` is 1 because a chain is already one component.)
-  Do not use a global `seq=1` resource instead: it also serialises the groups against each other.
+* **One cluster job per genome:** barrnap, tRNAscan-SE and GenomeSPOT are chained (each takes the previous rule's output as an
+  unused input) in one snakemake group (`--group-components genome=1`), so each genome is one cluster job that runs the three
+  tools one after another: 1 CPU, memory = the largest of the three, runtime = their sum. Every rule keeps its own conda
+  environment. `per_genome_runtime` (40m) is the budget of each tool; `snakemake_mqsub` rounds the job's minutes DOWN to whole
+  hours (0 h = killed at once), so keep 3 x it >= 60 min.
 * **Memory:** the snakefile no longer holds three dicts of 306k paths. `outputs/features/species_v2/manifest.parquet`
   (acc, batch, domain, genome/cds/protein path) is built at parse time when missing or stale (patterns, labels file or
   batch size changed; first build globs 306k files, about 6 min) and each dispatcher reads only its own rows.

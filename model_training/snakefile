@@ -241,6 +241,7 @@ rule feature_selection:
     input:
         data     = with_feature_root(PATHS_SEL["input"], FEATURES_ROOT)
     params:
+        logfile = "logs/feature_selection/{feature_type}~{sub_type}~{target}.log",
         metadata = FILTERED_SAMPLES,
     output:
         train    = PATHS_SEL["train"],
@@ -251,8 +252,6 @@ rule feature_selection:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["feature_selection"]["mem_multiplier"], TOTAL_ATTEMPTS),
         runtime = get_runtime(CFG_RULE_RESOURCES["feature_selection"]["runtime"], TOTAL_ATTEMPTS)
-    log:
-        "logs/feature_selection/{feature_type}~{sub_type}~{target}.log"
     conda:
         env("selection")
     script:
@@ -271,6 +270,7 @@ rule cv_grid_search:
         validation_results = PATHS_FINAL["test_results"],
         validation_metrics = PATHS_FINAL["test_metrics"]
     params:
+        logfile = "logs/cv_grid_search/{feature_type}~{sub_type}~{target}~{model}.log",
         model       = '{model}',
         target      = '{target}',
     threads: CFG_RULE_RESOURCES["cv_grid_search"]["threads"]
@@ -278,8 +278,6 @@ rule cv_grid_search:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/cv_grid_search/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -302,6 +300,7 @@ rule logo:
         logi_holdout_predictions = PATHS_LOGO["logi_holdout_predictions"],
         logi_holdout_metrics = PATHS_LOGO["logi_holdout_metrics"]
     params:
+        logfile = "logs/logo/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log",
         metadata         = FILTERED_SAMPLES,
         group_factor     = '{group_factor}',
         mpl_style        = MPL_STYLE
@@ -310,8 +309,6 @@ rule logo:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/logo/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log"
     conda:
         env("train")
     script:
@@ -321,6 +318,8 @@ rule logo:
 # needed because the results are split into multiple files
 # to make use of parallelization
 rule logo_aggregate:
+    params:
+        logfile = "logs/logo_aggregate/{aggregate_kind}.log",
     wildcard_constraints:
         aggregate_kind = "logo_metrics|logi_metrics|logo_importances|logi_importances"
     input:
@@ -339,8 +338,6 @@ rule logo_aggregate:
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/logo_aggregate/{aggregate_kind}.log"
     conda:
         env("train")
     script:
@@ -358,13 +355,13 @@ rule ensemble_average:
             {'target': [wildcards.target]*len(FEATURE_FILE_TYPES), 'model': MODEL_NAMES})
     output:
         ensemble_predictions = PATHS_ENSEMBLE["average"]
+    params:
+        logfile = "logs/ensemble_average/{target}.log",
     threads: 1
     retries: CFG_RULE_RESOURCES["ensemble_average"]["retries"]
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ensemble_average/{target}.log"
     conda:
         env("train")
     script:
@@ -382,13 +379,13 @@ rule ensemble_features:
             {'target': [wildcards.target]*len(FEATURE_FILE_TYPES)})
     output:
         ensemble_features = PATHS_ENSEMBLE["features"]
+    params:
+        logfile = "logs/ensemble_features/{target}~{model}.log",
     retries: CFG_RULE_RESOURCES["ensemble_features"]["retries"]
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     threads: 1
-    log:
-        "logs/ensemble_features/{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -401,13 +398,13 @@ rule ensemble_cv_grid_search:
         pickle      = PATHS_ENSEMBLE["grid_search_pickle"],
         hyperparams = PATHS_ENSEMBLE["grid_search_hyperparams"],
         predictions = PATHS_ENSEMBLE["grid_search_predictions"]
+    params:
+        logfile = "logs/ensemble_cv_grid_search/{target}~{model}.log",
     threads: CFG_RULE_RESOURCES["ensemble_cv_grid_search"]["threads"]
     retries: CFG_RULE_RESOURCES["ensemble_cv_grid_search"]["retries"]
     resources:
         mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ensemble_cv_grid_search/{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -425,6 +422,7 @@ rule visualisation:
     output:
         image       = PATHS_VIZ["image"]
     params:
+        logfile = "logs/visualisation/{feature_type}~{sub_type}~{target}~{model}~{style}.log",
         c_factor    = CFG_VIS["default_color_factor"],
         mpl_style  = lambda wildcards: CFG_VIS["style_map"][wildcards.style]
     wildcard_constraints:
@@ -434,8 +432,6 @@ rule visualisation:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/visualisation/{feature_type}~{sub_type}~{target}~{model}~{style}.log"
     conda:
         env("plots")
     script:
@@ -448,6 +444,7 @@ rule visualisation_logo:
     output:
         image       = PATHS_VIZ["logo_image"]
     params:
+        logfile = "logs/visualisation_logo/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log",
         c_factor    = '{group_factor}',
         style   = MPL_STYLE
     threads: 1
@@ -455,8 +452,6 @@ rule visualisation_logo:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logo"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/visualisation_logo/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log"
     conda:
         env("plots")
     script:
@@ -470,6 +465,7 @@ rule visualisation_logi:
     output:
         image        = directory(PATHS_VIZ["logi_image_dir"])
     params:
+        logfile = "logs/visualisation_logi/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log",
         c_factor     = '{group_factor}',
         mpl_style    = MPL_STYLE
     threads: 1
@@ -477,8 +473,6 @@ rule visualisation_logi:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logi"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/visualisation_logi/{feature_type}~{sub_type}~{target}~{model}~{group_factor}.log"
     conda:
         env("plots")
     script:
@@ -493,6 +487,7 @@ rule pca_plot:
     output:
         image       = PATHS_VIZ["pca_image"]
     params:
+        logfile = "logs/pca_plot/{feature_type}~{sub_type}~{target}.log",
         group_factors = GROUP_FACTORS,
         pca_cfg       = CFG_VIS["pca"],
         mpl_style     = MPL_STYLE
@@ -501,8 +496,6 @@ rule pca_plot:
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["pca_plot"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/pca_plot/{feature_type}~{sub_type}~{target}.log"
     conda:
         env("plots")
     script:
@@ -517,14 +510,13 @@ rule importances:
         image        = PATHS_IMPORTANCE["image"],
         csv          = PATHS_IMPORTANCE["csv"]
     params:
+        logfile = "logs/importances/{feature_type}~{sub_type}~{target}~{model}.log",
         mpl_style    = MPL_STYLE
     threads: 1
     retries: CFG_RULE_RESOURCES["importances"]["retries"]
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["importances"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/importances/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("plots")
     script:
@@ -547,13 +539,13 @@ rule ogt_labels:
         globdb_labels = GLOBDB_LABELS,
     output:
         labels = PATHS_OGT["labels"]
+    params:
+        logfile = "logs/ogt_labels.log",
     threads: 1
     retries: CFG_RULE_RESOURCES["ogt"]["retries"]
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ogt_labels.log"
     conda:
         env("ogt")
     script:
@@ -568,14 +560,13 @@ rule ogt_evaluate:
         predictions = PATHS_OGT["evaluation_predictions"],
         metrics     = PATHS_OGT["evaluation_metrics"],
     params:
+        logfile = "logs/ogt_evaluate/{ogt_features}~{ogt_target}.log",
         cfg = CFG_OGT
     threads: CFG_RULE_RESOURCES["ogt"]["threads"]
     retries: CFG_RULE_RESOURCES["ogt"]["retries"]
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ogt_evaluate/{ogt_features}~{ogt_target}.log"
     conda:
         env("ogt")
     script:
@@ -588,6 +579,7 @@ rule ogt_annotation_table:
     output:
         table = PATHS_OGT["annotation_table"]
     params:
+        logfile = "logs/ogt_annotation_table/{kind}.log",
         sources = CFG_OGT.get("annotation_sources", {}), min_prevalence = CFG_OGT.get("min_prevalence", 0.01)
     wildcard_constraints:
         kind = "|".join(sorted(ANNOTATION_TABLES)) or "none"
@@ -596,8 +588,6 @@ rule ogt_annotation_table:
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ogt_annotation_table/{kind}.log"
     conda:
         env("ogt")
     script:
@@ -611,14 +601,13 @@ rule ogt_predict:
     output:
         predictions = PATHS_OGT["predictions"]
     params:
+        logfile = "logs/ogt_predict/{ogt_features}.log",
         cfg = CFG_OGT, targets = OGT_TARGETS
     threads: CFG_RULE_RESOURCES["ogt"]["threads"]
     retries: CFG_RULE_RESOURCES["ogt"]["retries"]
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"] * 2, TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ogt_predict/{ogt_features}.log"
     conda:
         env("ogt")
     script:
@@ -638,14 +627,13 @@ rule gridded_experiment:
         metrics     = PATHS_GRIDDED["metrics"],
         predictions = PATHS_GRIDDED["predictions"],
     params:
+        logfile = "logs/gridded_experiment/{feature_type}~{sub_type}~{target}~{model}.log",
         cfg = CFG_GRIDDED
     threads: CFG_RULE_RESOURCES["gridded"]["threads"]
     retries: CFG_RULE_RESOURCES["gridded"]["retries"]
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["gridded"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/gridded_experiment/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("train")
     script:
@@ -659,14 +647,13 @@ rule ogt_importances:
     output:
         importances = PATHS_OGT["importances"]
     params:
+        logfile = "logs/ogt_importances/{ogt_features}~{ogt_target}.log",
         cfg = CFG_OGT
     threads: CFG_RULE_RESOURCES["ogt"]["threads"]
     retries: CFG_RULE_RESOURCES["ogt"]["retries"]
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["ogt"]["mem_mb"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
-    log:
-        "logs/ogt_importances/{ogt_features}~{ogt_target}.log"
     conda:
         env("ogt")
     script:

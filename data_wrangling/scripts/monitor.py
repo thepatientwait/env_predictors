@@ -7,7 +7,7 @@ a summary footer. Only this process draws; the dispatchers never touch the termi
     python scripts/monitor.py            # live view; q quits (dispatchers keep running)
     python scripts/monitor.py --once     # print the table once and exit
 
-Keys: q quit | a show/hide finished batches | f failed/stalled only
+Keys: q quit | a show/hide finished batches | f failed/stalled only (not shown on screen)
 Without a terminal it prints one plain line per change instead.
 """
 import argparse
@@ -75,13 +75,6 @@ def build_rows(status_dir, now):
     return rows
 
 
-def bar(done, total, width):
-    width = max(width, 6)
-    frac = done / total if total else 0.0
-    filled = int(round(frac * (width - 2)))
-    return "[" + "#" * filled + "-" * (width - 2 - filled) + "]"
-
-
 def summary(rows, total_batches):
     running = sum(r["code"] == "R" for r in rows)
     stalled = sum(r["code"] == "?" for r in rows)
@@ -89,62 +82,59 @@ def summary(rows, total_batches):
     done = [r for r in rows if r["code"] == "D"]
     peaks = [r["peak"] for r in rows if r["peak"]]
     all_total = total_batches or len(rows)
-    parts = [f"{running} running", f"{len(done)}/{all_total} done", f"{failed} failed"]
+    parts = [f"{running}/{len(rows)} running", f"{len(done)}/{all_total} done"]
+    if failed:
+        parts.append(f"{failed} failed")
     if stalled:
         parts.append(f"{stalled} stalled?")
     if peaks:
         parts.append(f"peak {max(peaks):.0f} MB")
     if done and all_total > len(done):
         mean = sum(r["time"] for r in done) / len(done)
-        slots = max(running, 1)
-        parts.append(f"ETA ~{duration(mean * (all_total - len(done)) / slots)}")
+        parts.append(f"ETA ~{duration(mean * (all_total - len(done)) / max(running, 1))}")
     return "   ".join(parts)
 
 
 def format_table(rows, width, show_done=True, only_bad=False):
-    """Return (header, rule, [(code, line)]) fitted to `width` (optional columns drop when narrow)."""
+    """mqwatch-style table: header, dashed rule, fixed-width columns separated by 3 spaces, first column left aligned.
+
+    Returns (header, rule, [(code, line)]). Columns are dropped (nuc, prot, spot, rRNA, tRNA, Retry) until it fits `width`.
+    """
     shown = [r for r in rows if (show_done or r["code"] != "D") and (not only_bad or r["code"] in "F?")]
-    cols = [h for h, _ in RULE_COLS]
-    optional = ["nuc", "prot", "spot", "rRNA", "tRNA"]          # dropped in this order when narrow
+    optional = ["nuc", "prot", "spot", "rRNA", "tRNA"]
+    active = [h for h, _ in RULE_COLS]
+    show_retry = True
 
-    base = {"Batch": max([5] + [len(r["batch"]) for r in shown]), "S": 1, "Time": 7, "Err/Re": 6, "Peak": 6}
-    min_bar = 8                      # "[" + 6 + "]"; plus " 100%" after the bar
-    tail = ["Err/Re", "Peak"]        # last resort: dropped after the optional rule columns
-    active = list(cols)
-
-    def build_widths():
-        w = dict(base)
+    def build():
+        cols = {"Batch": ("l", [r["batch"] for r in shown]), "S": ("r", [r["code"] for r in shown]),
+                "Time": ("r", [duration(r["time"]) for r in shown])}
         for h in active:
-            w[h] = max([len(h)] + [len(r["cols"][h]) for r in shown])
-        return {h: v for h, v in w.items() if h not in dropped}
+            cols[h] = ("r", [r["cols"][h] for r in shown])
+        if show_retry:
+            cols["Retry"] = ("r", [str(r["retries"]) for r in shown])
+            cols["Mem (MB)"] = ("r", [(format(r["peak"], ".0f") if r["peak"] else "-") for r in shown])
+        cols["%"] = ("r", [f"{100 * r['done'] / r['total']:.0f}%" if r["total"] else "0%" for r in shown])
+        widths = {h: max([len(h)] + [len(v) for v in vals]) for h, (_, vals) in cols.items()}
+        return cols, widths
 
-    dropped = set()
-
-    def used(w):
-        return sum(w.values()) + 3 * len(w) + min_bar + 5       # separators incl. the one before the bar
-
-    w = build_widths()
-    while used(w) > width - 1 and (optional or tail):
-        drop = optional.pop(0) if optional else tail.pop()
-        if drop in active:
-            active.remove(drop)
+    cols, widths = build()
+    while sum(widths.values()) + 3 * (len(widths) - 1) > width - 1 and (optional or show_retry):
+        if optional:
+            active.remove(optional.pop(0))
         else:
-            dropped.add(drop)
-        w = build_widths()
-    prog_w = min(40, max(min_bar, width - 1 - (used(w) - min_bar)))
-    heads = ["Batch", "S", "Time"] + active + [h for h in ("Err/Re", "Peak") if h in w]
-    header = "   ".join(f"{h:<{w[h]}}" if h in ("Batch", "S") else f"{h:>{w[h]}}" for h in heads) + "   Progress"
-    rule = "   ".join("-" * w[h] for h in heads) + "   " + "-" * (prog_w + 5)
+            show_retry = False
+        cols, widths = build()
+    names = list(cols)
+
+    def fmt(h, text):
+        return f"{text:<{widths[h]}}" if cols[h][0] == "l" else f"{text:>{widths[h]}}"
+
+    sep = "   "
+    header = sep.join(fmt(h, h) for h in names)
+    rule = sep.join("-" * widths[h] for h in names)
     lines = []
-    for r in shown:
-        cells = [f"{r['batch']:<{w['Batch']}}", f"{r['code']:<1}", f"{duration(r['time']):>{w['Time']}}"]
-        cells += [f"{r['cols'][h]:>{w[h]}}" for h in active]
-        if "Err/Re" in w:
-            cells.append(f"{str(r['errors']) + '/' + str(r['retries']):>{w['Err/Re']}}")
-        if "Peak" in w:
-            cells.append(f"{(format(r['peak'], '.0f') if r['peak'] else '-'):>{w['Peak']}}")
-        pct = f"{100 * r['done'] / r['total']:3.0f}%" if r["total"] else "  0%"
-        lines.append((r["code"], "   ".join(cells) + "   " + bar(r["done"], r["total"], prog_w) + " " + pct))
+    for i, r in enumerate(shown):
+        lines.append((r["code"], sep.join(fmt(h, cols[h][1][i]) for h in names)))
     return header, rule, lines
 
 
@@ -170,20 +160,24 @@ def draw(stdscr, args, state, total_b):
                 pass
 
     if not rows:
-        put(0, f"No batch status files in {args.status_dir} yet.")
+        put(0, "No batch status files yet.")
         stdscr.refresh()
         return
     header, rule, lines = format_table(rows, width, state["show_done"], state["only_bad"])
-    put(0, header, curses.A_BOLD)
+    put(0, header)
     put(1, rule)
-    room = max(height - 5, 0)
-    for i, (code, line) in enumerate(lines[:room]):
-        put(2 + i, line, state["colors"].get(code, 0))
-    hidden = len(lines) - room
-    foot = summary(rows, total_b) + (f"   (+{hidden} more)" if hidden > 0 else "")
-    put(height - 3, "-" * min(len(header), width - 1))
-    put(height - 2, f"{foot:^{min(max(len(header), len(foot)), width - 1)}}", curses.A_BOLD)
-    put(height - 1, "q quit  a finished on/off  f failed only", curses.A_DIM)
+    row = 2
+    for code, line in lines:
+        if row >= height - 3:
+            break
+        put(row, line, state["colors"].get(code, 0))
+        row += 1
+    table_w = min(len(header), width - 1)
+    foot = summary(rows, total_b)
+    if len(lines) > row - 2:
+        foot += f"   (+{len(lines) - (row - 2)} more)"
+    put(height - 3, "-" * table_w)
+    put(height - 2, f"{foot[:table_w]:^{table_w}}")
     stdscr.refresh()
 
 
@@ -246,8 +240,7 @@ def main():
     args = parser.parse_args()
     if args.once and sys.stdout.isatty():
         rows = build_rows(args.status_dir, time.time())
-        width = 160
-        header, rule, lines = format_table(rows, width)
+        header, rule, lines = format_table(rows, 160)
         print("\n".join([header, rule] + [l for _, l in lines] + ["", summary(rows, total_batches(args.total))]))
     elif sys.stdout.isatty() and not args.once:
         try:

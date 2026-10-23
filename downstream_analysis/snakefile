@@ -306,6 +306,7 @@ rule inventory:
     output:
         inventory    = OUT["inventory_csv"]
     params:
+        logfile = "logs/inventory.log",
         combos        = COMBOS,
         group_factors = GROUP_FACTORS,
         targets       = TARGETS,
@@ -315,8 +316,6 @@ rule inventory:
     resources:
         mem_mb  = rule_resources("inventory")["mem_mb"],
         runtime = rule_resources("inventory")["runtime"],
-    log:
-        "logs/inventory.log"
     conda:
         env("tables")
     script:
@@ -332,6 +331,7 @@ rule collect_test_metrics:
     output:
         metrics      = OUT["test_metrics_csv"]
     params:
+        logfile = "logs/collect_test_metrics.log",
         combos     = COMBOS,
         taxonomic  = TAXONOMIC_TYPES,
         stats      = CFG_STATS,
@@ -340,8 +340,6 @@ rule collect_test_metrics:
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
-    log:
-        "logs/collect_test_metrics.log"
     conda:
         env("tables")
     script:
@@ -356,6 +354,7 @@ rule collect_cv_metrics:
     output:
         metrics    = OUT["cv_metrics_csv"]
     params:
+        logfile = "logs/collect_cv_metrics.log",
         combos    = COMBOS,
         taxonomic = TAXONOMIC_TYPES,
         stats     = CFG_STATS,
@@ -364,8 +363,6 @@ rule collect_cv_metrics:
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
-    log:
-        "logs/collect_cv_metrics.log"
     conda:
         env("tables")
     script:
@@ -380,6 +377,7 @@ rule collect_logo_metrics:
     output:
         metrics      = OUT["logo_metrics_csv"]
     params:
+        logfile = "logs/collect_logo_metrics.log",
         combos    = LOGO_COMBOS,
         taxonomic = TAXONOMIC_TYPES,
     threads: 1
@@ -387,8 +385,6 @@ rule collect_logo_metrics:
     resources:
         mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
         runtime = rule_resources("collect_logo_metrics")["runtime"],
-    log:
-        "logs/collect_logo_metrics.log"
     conda:
         env("tables")
     script:
@@ -405,14 +401,13 @@ rule score_models:
     output:
         scores       = OUT["model_scores_csv"]
     params:
+        logfile = "logs/score_models.log",
         scoring = CFG_SCORING,
     threads: 1
     retries: rule_resources("score_models")["retries"]
     resources:
         mem_mb  = rule_resources("score_models")["mem_mb"],
         runtime = rule_resources("score_models")["runtime"],
-    log:
-        "logs/score_models.log"
     conda:
         env("tables")
     script:
@@ -430,6 +425,7 @@ rule conformal_coverage:
     output:
         coverage = OUT["conformal_csv"]
     params:
+        logfile = "logs/conformal_coverage.log",
         combos = COMBOS, logo_combos = LOGO_COMBOS, group_factors = GROUP_FACTORS,
         levels = CFG_CONFORMAL["levels"], taxonomic = TAXONOMIC_TYPES,
     threads: 1
@@ -437,8 +433,6 @@ rule conformal_coverage:
     resources:
         mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
         runtime = rule_resources("collect_logo_metrics")["runtime"],
-    log:
-        "logs/conformal_coverage.log"
     conda:
         env("tables")
     script:
@@ -453,14 +447,13 @@ checkpoint select_models:
         best_strategy = OUT["best_strategy_csv"],
         top_models    = OUT["top_models_csv"],
     params:
+        logfile = "logs/select_models.log",
         exclude_feature_types = CFG_SCORING["top_model_exclude_feature_types"],
     threads: 1
     retries: rule_resources("select_models")["retries"]
     resources:
         mem_mb  = rule_resources("select_models")["mem_mb"],
         runtime = rule_resources("select_models")["runtime"],
-    log:
-        "logs/select_models.log"
     conda:
         env("tables")
     script:
@@ -477,14 +470,13 @@ rule fig_model_selection:
     output:
         fig_out("model_selection")
     params:
+        logfile = "logs/fig_model_selection/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_model_selection/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -499,14 +491,13 @@ rule fig_hexbin_top_models:
     output:
         fig_out("hexbin_top_models")
     params:
+        logfile = "logs/fig_hexbin_top_models/{style}~{ext}.log",
         combos = COMBOS, style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_hexbin_top_models/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -522,14 +513,13 @@ rule fig_hexbin_all_models:
     output:
         fig_out("hexbin_all_models")
     params:
+        logfile = "logs/fig_hexbin_all_models/{style}~{ext}.log",
         combos = COMBOS, style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_hexbin_all_models/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -542,14 +532,13 @@ rule fig_label_distributions:
     output:
         fig_out("label_distributions")
     params:
+        logfile = "logs/fig_label_distributions/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_label_distributions/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -563,14 +552,13 @@ rule baselines:
     output:
         baselines = OUT["baselines_csv"]
     params:
+        logfile = "logs/baselines.log",
         targets = TARGETS, seed = CFG_STATS["seed"],
     threads: 8
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/baselines.log"
     conda:
         env("predict")
     script:
@@ -586,6 +574,7 @@ rule fig_validation_ladder:
     output:
         fig_out("validation_ladder")
     params:
+        logfile = "logs/fig_validation_ladder/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
         factors = [f for f in GROUP_FACTORS if f != "domain"],
     threads: 1
@@ -593,8 +582,6 @@ rule fig_validation_ladder:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_validation_ladder/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -609,6 +596,7 @@ rule fig_error_analysis:
     output:
         fig_out("error_analysis")
     params:
+        logfile = "logs/fig_error_analysis/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
         factor = CFG_CONFORMAL["headline_factor"], logo_combos = LOGO_COMBOS,
     threads: 1
@@ -616,8 +604,6 @@ rule fig_error_analysis:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_error_analysis/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -632,14 +618,13 @@ rule fig_importances:
     output:
         fig_out("importances")
     params:
+        logfile = "logs/fig_importances/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS, top_n = 15,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_importances/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -655,14 +640,13 @@ rule trait_correlations:
     output:
         correlations = OUT["traits_csv"]
     params:
+        logfile = "logs/trait_correlations.log",
         targets = TARGETS, table_names = ["genome_spot", "nucleotide"],
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/trait_correlations.log"
     conda:
         env("predict")
     script:
@@ -675,14 +659,13 @@ rule fig_traits:
     output:
         fig_out("traits")
     params:
+        logfile = "logs/fig_traits/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS, top_n = 14,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_traits/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -703,6 +686,7 @@ rule applicability_domain:
         scores      = OUT["applicability_dir"] + "/{target}.csv",
         calibration = OUT["applicability_dir"] + "/{target}_calibration.csv",
     params:
+        logfile = "logs/applicability_domain/{target}.log",
         cfg = CFG_AD
     wildcard_constraints:
         target = "|".join(TARGETS)
@@ -711,8 +695,6 @@ rule applicability_domain:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 6, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
-    log:
-        "logs/applicability_domain/{target}.log"
     conda:
         env("predict")
     script:
@@ -729,14 +711,13 @@ rule fig_applicability:
     output:
         fig_out("applicability")
     params:
+        logfile = "logs/fig_applicability/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS, cfg = CFG_AD,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_applicability/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -750,14 +731,13 @@ rule table_applicability_summary:
     output:
         table_files("applicability_summary")
     params:
+        logfile = "logs/table_applicability_summary.log",
         targets = TARGETS, stem = f"{PUB_TABLE_DIR}/applicability_summary",
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/table_applicability_summary.log"
     conda:
         env("tables")
     script:
@@ -770,6 +750,7 @@ rule fig_conformal:
     output:
         fig_out("conformal")
     params:
+        logfile = "logs/fig_conformal/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
         level = CFG_CONFORMAL["headline_level"], factor = CFG_CONFORMAL["headline_factor"],
     threads: 1
@@ -777,8 +758,6 @@ rule fig_conformal:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_conformal/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -793,6 +772,7 @@ rule fig_logo_by_factor:
     output:
         fig_out("logo_by_factor")
     params:
+        logfile = "logs/fig_logo_by_factor/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
         scoring = CFG_SCORING, group_factors = GROUP_FACTORS,
     threads: 1
@@ -800,8 +780,6 @@ rule fig_logo_by_factor:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_logo_by_factor/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -821,6 +799,8 @@ rule predict_unlabelled:
         metadata = UP_METADATA,
     output:
         predictions = PRED_PATTERN
+    params:
+        logfile = "logs/predict_unlabelled/{feature_type}~{sub_type}~{target}~{model}.log",
     wildcard_constraints:
         feature_type = "[^/]+",
         sub_type     = "[^/]+",
@@ -831,8 +811,6 @@ rule predict_unlabelled:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["predict_unlabelled"]["mem_multiplier"], TOTAL_ATTEMPTS),
         runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
-    log:
-        "logs/predict_unlabelled/{feature_type}~{sub_type}~{target}~{model}.log"
     conda:
         env("predict")
     script:
@@ -847,14 +825,13 @@ rule fig_prediction_distributions:
     output:
         fig_out("prediction_distributions"),
     params:
+        logfile = "logs/fig_prediction_distributions/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_prediction_distributions/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -869,14 +846,13 @@ rule fig_latitude_relationship:
     output:
         fig_out("latitude_relationship"),
     params:
+        logfile = "logs/fig_latitude_relationship/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_latitude_relationship/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -892,14 +868,13 @@ rule fig_prediction_maps:
     output:
         fig_out("prediction_maps"),
     params:
+        logfile = "logs/fig_prediction_maps/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_prediction_maps/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -914,14 +889,13 @@ rule fig_temporal_trend:
     output:
         fig_out("temporal_trend"),
     params:
+        logfile = "logs/fig_temporal_trend/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_temporal_trend/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -938,14 +912,13 @@ rule table_prediction_summary:
     output:
         table_files("prediction_summary")
     params:
+        logfile = "logs/table_prediction_summary.log",
         targets = TARGETS, vis = CFG_VIS, stem = f"{PUB_TABLE_DIR}/prediction_summary",
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/table_prediction_summary.log"
     conda:
         env("tables")
     script:
@@ -960,14 +933,13 @@ rule table_gridded_agreement:
     output:
         table_files("gridded_agreement")
     params:
+        logfile = "logs/table_gridded_agreement.log",
         targets = TARGETS, stem = f"{PUB_TABLE_DIR}/gridded_agreement",
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/table_gridded_agreement.log"
     conda:
         env("tables")
     script:
@@ -982,14 +954,13 @@ rule table_latitude_stats:
     output:
         table_files("latitude_stats")
     params:
+        logfile = "logs/table_latitude_stats.log",
         targets = TARGETS, vis = CFG_VIS, stem = f"{PUB_TABLE_DIR}/latitude_stats",
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/table_latitude_stats.log"
     conda:
         env("tables")
     script:
@@ -1004,14 +975,13 @@ rule table_temporal_trend:
     output:
         table_files("temporal_trend")
     params:
+        logfile = "logs/table_temporal_trend.log",
         targets = TARGETS, vis = CFG_VIS, stem = f"{PUB_TABLE_DIR}/temporal_trend",
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/table_temporal_trend.log"
     conda:
         env("tables")
     script:
@@ -1026,14 +996,13 @@ rule collect_gridded:
     output:
         experiments = OUT["gridded_csv"]
     params:
+        logfile = "logs/collect_gridded.log",
         combos = GRIDDED_COMBOS, taxonomic = TAXONOMIC_TYPES,
     threads: 1
     retries: rule_resources("collect_test_metrics")["retries"]
     resources:
         mem_mb  = rule_resources("collect_test_metrics")["mem_mb"],
         runtime = rule_resources("collect_test_metrics")["runtime"],
-    log:
-        "logs/collect_gridded.log"
     conda:
         env("tables")
     script:
@@ -1046,14 +1015,13 @@ rule fig_gridded_experiments:
     output:
         fig_out("gridded_experiments")
     params:
+        logfile = "logs/fig_gridded_experiments/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_gridded_experiments/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1073,6 +1041,7 @@ rule ogt_analysis:
         table_files("ogt_performance"),
         coverage = OUT["ogt_conformal_csv"],
     params:
+        logfile = "logs/ogt_analysis.log",
         sets = OGT_SETS, targets = OGT_TARGETS, levels = CFG_CONFORMAL["levels"],
         perf_stem = f"{PUB_TABLE_DIR}/ogt_performance",
     threads: 1
@@ -1080,8 +1049,6 @@ rule ogt_analysis:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/ogt_analysis.log"
     conda:
         env("tables")
     script:
@@ -1094,14 +1061,13 @@ rule ogt_baselines:
     output:
         baselines = OUT["ogt_baselines_csv"]
     params:
+        logfile = "logs/ogt_baselines.log",
         targets = OGT_TARGETS, cv_folds = MT_CFG["ogt"]["cv_folds"], seed = MT_CFG["ogt"]["seed"],
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/ogt_baselines.log"
     conda:
         env("predict")
     script:
@@ -1117,14 +1083,13 @@ rule fig_ogt_detail:
     output:
         fig_out("ogt_detail")
     params:
+        logfile = "logs/fig_ogt_detail/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = OGT_TARGETS, feature_set = CFG_NICHE["ogt_features"],
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_ogt_detail/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1138,6 +1103,7 @@ rule fig_ogt:
     output:
         fig_out("ogt")
     params:
+        logfile = "logs/fig_ogt/{style}~{ext}.log",
         style = style_file, vis = vis_params, sets = OGT_SETS, targets = OGT_TARGETS,
         level = CFG_CONFORMAL["headline_level"],
     threads: 1
@@ -1145,8 +1111,6 @@ rule fig_ogt:
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_ogt/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1170,6 +1134,7 @@ rule niche_annotation_table:
     output:
         table = "results/niche/annotations/{kind}.csv"
     params:
+        logfile = "logs/niche_annotation_table/{kind}.log",
         sources = CFG_NICHE["range_models"]["annotation_sources"],
         subset = CFG_NICHE["range_models"].get("annotation_subsets", {}),
         min_prevalence = CFG_NICHE["range_models"]["min_prevalence"],
@@ -1180,8 +1145,6 @@ rule niche_annotation_table:
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
-    log:
-        "logs/niche_annotation_table/{kind}.log"
     conda:
         env("tables")
     script:
@@ -1198,14 +1161,13 @@ rule realised_range_models:
         cv_predictions   = "results/niche/range_models_cv_predictions.csv",
         predicted_ranges = "results/niche/predicted_realised_ranges.csv",
     params:
+        logfile = "logs/realised_range_models.log",
         cfg = CFG_NICHE, table_paths = RANGE_TABLE_PATHS
     threads: 8
     retries: rule_resources("predict_unlabelled")["retries"]
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 6, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
-    log:
-        "logs/realised_range_models.log"
     conda:
         env("predict")
     script:
@@ -1226,14 +1188,13 @@ rule realised_niche:
     output:
         niche = OUT["niche_csv"]
     params:
+        logfile = "logs/realised_niche.log",
         cfg = CFG_NICHE
     threads: 4
     retries: rule_resources("predict_unlabelled")["retries"]
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
         runtime = rule_resources("predict_unlabelled")["runtime"],
-    log:
-        "logs/realised_niche.log"
     conda:
         env("tables")
     script:
@@ -1250,14 +1211,13 @@ rule loso_niche:
     output:
         loso = OUT["loso_csv"]
     params:
+        logfile = "logs/loso_niche.log",
         cfg = CFG_NICHE
     threads: 8
     retries: rule_resources("predict_unlabelled")["retries"]
     resources:
         mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
         runtime = get_runtime("6h", TOTAL_ATTEMPTS),
-    log:
-        "logs/loso_niche.log"
     conda:
         env("predict")
     script:
@@ -1270,14 +1230,13 @@ rule fig_niche:
     output:
         fig_out("niche")
     params:
+        logfile = "logs/fig_niche/{style}~{ext}.log",
         style = style_file, vis = vis_params,
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
         mem_mb  = rule_resources("figures")["mem_mb"],
         runtime = rule_resources("figures")["runtime"],
-    log:
-        "logs/fig_niche/{style}~{ext}.log"
     conda:
         env("plots")
     script:
@@ -1290,14 +1249,13 @@ rule table_niche:
     output:
         table_files("niche_disagreements")
     params:
+        logfile = "logs/table_niche.log",
         stem = f"{PUB_TABLE_DIR}/niche_disagreements", cfg = CFG_NICHE,
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/table_niche.log"
     conda:
         env("tables")
     script:
@@ -1319,6 +1277,7 @@ rule publication_tables:
     output:
         [f for n in PUB_TABLES if n not in EXTERNAL_TABLES for f in table_files(n)]
     params:
+        logfile = "logs/publication_tables.log",
         out_dir = PUB_TABLE_DIR, names = PUB_TABLES, targets = TARGETS,
         scoring = CFG_SCORING, group_factors = GROUP_FACTORS,
     threads: 1
@@ -1326,8 +1285,6 @@ rule publication_tables:
     resources:
         mem_mb  = rule_resources("tables")["mem_mb"],
         runtime = rule_resources("tables")["runtime"],
-    log:
-        "logs/publication_tables.log"
     conda:
         env("tables")
     script:
@@ -1345,6 +1302,7 @@ rule run_manifest:
     output:
         manifest = OUT["run_manifest_json"]
     params:
+        logfile = "logs/run_manifest.log",
         config_snapshot = {"targets": TARGETS, "group_factors": GROUP_FACTORS,
                            "models": MODELS, "feature_sets": FEATURE_SETS,
                            "scoring": CFG_SCORING, "statistics": CFG_STATS},
@@ -1354,8 +1312,6 @@ rule run_manifest:
     resources:
         mem_mb  = rule_resources("manifest")["mem_mb"],
         runtime = rule_resources("manifest")["runtime"],
-    log:
-        "logs/run_manifest.log"
     conda:
         env("tables")
     script:
