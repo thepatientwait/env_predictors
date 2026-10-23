@@ -44,6 +44,29 @@ snakemake's output to `logs/run_species_feature_batches/<batch>.log` plus per-ge
 `logs/species_features/batch_<id>/`. The raw PBS files stay in `~/qsub_logs`; a job killed by OOM or walltime may leave an
 empty log, so look there too.
 
+### Species-feature batches: dispatch, chunks and monitoring
+
+`serpent run_species_feature_batches ...` (or `species_test_batch` for 5 genomes) starts one local **dispatcher** per batch
+(`scripts/dispatch_batch.py`). Each dispatcher builds its batch config from the parquet manifest, runs the nested
+snakemake quietly (full output in `logs/run_species_feature_batches/<batch>.log`), prints one line when it starts and one
+when it ends, and writes `logs/dispatch/<batch>.json` (progress per rule, failed jobs, retries, peak memory of the nested
+snakemake). It forwards Ctrl-C/kill to the nested run.
+
+* **Limit:** `species_subworkflow.dispatch_slots` (5) is registered as the resource `dispatch_slot`; every dispatcher uses
+  one slot and one CPU, so at most 5 run at once (head node: 8 GB).
+* **Monitor:** `pixi run python scripts/batch_monitor.py` (separate terminal, Ctrl-C leaves the dispatchers running) draws
+  one text line plus one bar per active batch and an overall bar. Only this process draws, so bars cannot clash. Without a
+  terminal it prints a line per change; `--once` prints the current state.
+* **Chunks:** tRNAscan-SE, barrnap and GenomeSPOT run per genome, but `species_subworkflow.chunk_size` (25) genomes are chained
+  (genome i takes genome i-1's output as an unused input) so every chunk is one snakemake group job: one cluster job, 1 CPU,
+  genomes one after another, runtime = sum of `per_genome_runtime`. This turns about 15,000 jobs per batch into about 600
+  and needs one conda activation per chunk. (`--group-components` is 1 because a chain is already one component.)
+  Do not use a global `seq=1` resource instead: it also serialises the groups against each other.
+* **Memory:** the snakefile no longer holds three dicts of 306k paths. `outputs/features/species_v2/manifest.parquet`
+  (acc, batch, domain, genome/cds/protein path) is built at parse time when missing or stale (patterns, labels file or
+  batch size changed; first build globs 306k files, about 6 min) and each dispatcher reads only its own rows.
+  Parsing now takes about 1 s and 95 MB.
+
 ## 1. Features
 
 **Species-wise** (one row per GlobDB genome, `data_wrangling/workflows/species_features.smk`, one nested run per

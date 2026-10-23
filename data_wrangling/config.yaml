@@ -51,8 +51,6 @@ data_wrangling:
     base_runtime: "8h"
     total_attempts: 3
     target_threads: 20
-    nucleotide_group_size: 5
-    genome_spot_group_size: 20
 
   # which species-wise tables the sample-wise rules read: v1 = legacy (outputs/features/species/*.csv),
   # v2 = outputs/features/species_v2/*.csv from the batch workflow (new k-mers). Switching to v2
@@ -74,6 +72,12 @@ data_wrangling:
       nolock: true
       batch_base_mem_mb: 500
       batch_base_runtime: "1h"
+      # per-genome tool jobs (tRNAscan-SE, barrnap, GenomeSPOT) are chained in chunks of this many genomes that run
+      # sequentially in ONE cluster job (1 CPU); per_genome_runtime is the time budget of a single genome
+      chunk_size: 25
+      per_genome_runtime: "10m"
+      # local batch dispatchers allowed at once (one nested snakemake each; head node has 8 GB)
+      dispatch_slots: 5
 
   rule_resources:
     ecological_samples:

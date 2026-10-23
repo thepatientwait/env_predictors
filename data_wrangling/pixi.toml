@@ -19,6 +19,7 @@ polars = "*"
 numpy = "*"
 pyyaml = "*"
 joblib = "*"          # imported by scripts/utils.py when the snakefile is parsed
+tqdm = "*"            # scripts/batch_monitor.py
 
 [activation]
 env = { PATH = "/mnt/weka/pkg/cmr/sw/conda/condabin:$PATH" }

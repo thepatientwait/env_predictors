@@ -12,7 +12,6 @@
 #   genome_spot_features (per genome) --> concat_genome_spot --\
 #   protein_kmers (per batch) -------------------------------> merge_genome_spot (per batch)
 import sys
-import polars as pl
 from pathlib import Path
 
 _DW_ROOT = Path(workflow.basedir).resolve().parent
@@ -39,6 +38,21 @@ BASE_MEM_MB = config.get('base_mem_mb', 500)
 BASE_RUNTIME = config.get('base_runtime', '1h')
 TOTAL_ATTEMPTS = config.get('total_attempts', 3)
 COUNT_THREADS = config.get('count_threads', 8)
+CHUNK_SIZE = int(config.get('chunk_size', 25))
+PER_GENOME_RUNTIME = config.get('per_genome_runtime', '10m')
+
+# Per-genome tool jobs are grouped in chunks of CHUNK_SIZE genomes that run one after another in a single cluster job
+# (one conda activation and one queue slot per chunk instead of per genome). Sequential execution comes from chaining:
+# genome i of a chunk takes the output of genome i-1 as an (unused) input, so the chunk is one connected component of
+# its group, i.e. one group job, whose layers are single jobs (threads = 1, memory = the largest job, runtime = the sum).
+PREV_ACC = {acc: ACCS[i - 1] for i, acc in enumerate(ACCS) if i % CHUNK_SIZE}
+
+
+def after_previous(subdir, suffix):
+    def _input(wildcards):
+        prev = PREV_ACC.get(wildcards.globdb_acc)
+        return [str(OUTPUT_DIR / 'individual' / subdir / f'{prev}{suffix}')] if prev else []
+    return _input
 
 
 def get_mem_mb(base_mem_mb):
@@ -83,11 +97,12 @@ rule all:
 rule trnascan:
     input:
         fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
+        order = after_previous('trnascan', '.fa'),
     output:
         fasta = temp(OUTPUT_DIR / 'individual' / 'trnascan' / '{globdb_acc}.fa'),
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB * 2),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(PER_GENOME_RUNTIME)
     threads: 1
     retries: 3
     group: "trnascan"
@@ -109,13 +124,14 @@ rule trnascan:
 rule barrnap:
     input:
         fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
+        order = after_previous('barrnap', '.fa'),
     output:
         fasta = temp(OUTPUT_DIR / 'individual' / 'barrnap' / '{globdb_acc}.fa'),
     params:
         kingdom = barrnap_kingdom,
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB * 2),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(PER_GENOME_RUNTIME)
     threads: 1
     retries: 3
     group: "barrnap"
@@ -185,11 +201,12 @@ rule genome_spot_features:
     input:
         full_fna = lambda wildcards: GENOME_BATCH[wildcards.globdb_acc],
         coding_faa = lambda wildcards: PROTEIN_BATCH[wildcards.globdb_acc],
+        order = after_previous('genome_spot', '.csv'),
     output:
         species_output = OUTPUT_DIR / 'individual' / 'genome_spot' / '{globdb_acc}.csv'
     resources:
         mem_mb = get_mem_mb(BASE_MEM_MB),
-        runtime = get_runtime(BASE_RUNTIME)
+        runtime = get_runtime(PER_GENOME_RUNTIME)
     threads: 1
     retries: 3
     group: "genome_spot_features"
