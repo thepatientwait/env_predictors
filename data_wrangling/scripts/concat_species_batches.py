@@ -30,5 +30,8 @@ with open(out, "wb") as handle:
     handle.write((",".join(columns) + "\n").encode())
     for f in files:
         df = pl.read_csv(f, infer_schema_length=None)
-        df = df.with_columns([pl.lit(None, dtype=pl.Float64).alias(c) for c in columns if c not in df.columns])
+        # nucleotide: a column absent from a batch is a tRNA anticodon / rRNA subunit none of its genomes has = a count of 0.
+        # Other tables (fixed columns) never have missing columns; null would be the honest fill there.
+        fill = 0.0 if snakemake.wildcards["feature_type"] == "nucleotide" else None
+        df = df.with_columns([pl.lit(fill, dtype=pl.Float64).alias(c) for c in columns if c not in df.columns])
         df.select(columns).write_csv(handle, include_header=False)

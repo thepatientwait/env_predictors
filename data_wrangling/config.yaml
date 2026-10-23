@@ -79,6 +79,8 @@ data_wrangling:
       # memory request of the per-batch protein 2-/3-mer job (first attempt; doubles on retries). Measured ~2.3 MB per genome
       # -> ~13 GB for 5,000 genomes; scale it with batch_size.
       protein_kmers_mem_mb: 20000
+      # nucleotide_counts: peaked ~1.3 GB for 5,000 genomes
+      nucleotide_counts_mem_mb: 8000
       # local batch dispatchers allowed at once (one nested snakemake each; head node has 8 GB)
       dispatch_slots: 5
 

@@ -78,6 +78,10 @@ snakemake). It forwards Ctrl-C/kill to the nested run.
   failed job, so with the tables as outputs a batch failing at its last step lost everything it had written. The concat rule depends
   on the markers and reads the tables via `params`. To redo a batch whose markers are missing, rerun its command: finished
   per-genome outputs are kept and only the missing steps run.
+* **Batch-level memory** (`species_subworkflow` in `config.yaml`, first attempt, doubled on each retry): `protein_kmers_mem_mb` 20000 and
+  `nucleotide_counts_mem_mb` 8000, both measured on a 5,000-genome batch (about 13 GB and 1.3 GB peak). Scale them with `batch_size`.
+* **Concatenation:** `concat_all_species_features` takes the union of columns over batches. For the `nucleotide` table a column missing
+  from a batch (a tRNA anticodon or rRNA subunit none of its genomes has) is filled with 0, as inside a batch; other tables keep null.
 * **barrnap** writes `barrnap.bed` into its working directory, so concurrent jobs in one directory overwrote each other's file
   (`bedtools getfasta` errors, recovered by retries). Each barrnap job now runs in its own `mktemp -d` directory.
 * **Memory:** the snakefile no longer holds three dicts of 306k paths. `outputs/features/species_v2/manifest.parquet`
