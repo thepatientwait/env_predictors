@@ -54,9 +54,11 @@ snakemake). It forwards Ctrl-C/kill to the nested run.
 
 * **Limit:** `species_subworkflow.dispatch_slots` (5) is registered as the resource `dispatch_slot`; every dispatcher uses
   one slot and one CPU, so at most 5 run at once (head node: 8 GB).
-* **Monitor:** `pixi run python scripts/batch_monitor.py` (separate terminal, Ctrl-C leaves the dispatchers running) draws
-  one text line plus one bar per active batch and an overall bar. Only this process draws, so bars cannot clash. Without a
-  terminal it prints a line per change; `--once` prints the current state.
+* **Monitor:** `python scripts/monitor.py` (separate terminal; q quits and the dispatchers keep running) is a curses table in
+  the style of `mqwatch`: one row per batch (state R/D/F/?, time, done/total per tool, failed/retried, peak MB, progress bar),
+  a summary footer (running, done, failed, peak, ETA), colours, and keys `a` (hide/show finished) and `f` (failed only).
+  Columns drop when the terminal is narrow. Only this process draws, so concurrent batches cannot clash. Without a terminal
+  it prints a line per change; `--once` prints the table once.
 * **Chunks:** tRNAscan-SE, barrnap and GenomeSPOT run per genome, but `species_subworkflow.chunk_size` (25) genomes are chained
   (genome i takes genome i-1's output as an unused input) so every chunk is one snakemake group job: one cluster job, 1 CPU,
   genomes one after another, runtime = sum of `per_genome_runtime`. This turns about 15,000 jobs per batch into about 600

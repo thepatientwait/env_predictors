@@ -19,7 +19,6 @@ polars = "*"
 numpy = "*"
 pyyaml = "*"
 joblib = "*"          # imported by scripts/utils.py when the snakefile is parsed
-tqdm = "*"            # scripts/batch_monitor.py
 
 [activation]
 env = { PATH = "/mnt/weka/pkg/cmr/sw/conda/condabin:$PATH" }
@@ -40,6 +39,7 @@ polars = "*"
 pandas = "*"
 geopandas = "*"
 requests = "*"
+pyarrow = "*"           # pl.from_pandas in ecoregions.py
 
 # ocean / land annotations from climatologies and ERA5-Land (replaces envs/annotation.yaml)
 [feature.annotation.dependencies]
@@ -65,6 +65,7 @@ joblib = "*"
 scikit-learn = "*"
 requests = "*"
 hmmlearn = "*"          # GenomeSPOT signal-peptide HMM (joblib pickle) needs it
+pyarrow = "*"           # pl.from_pandas on GenomeSPOT output (extension dtypes)
 
 # external RNA gene finders, kept separate so their (bioconda) dependencies cannot constrain the others
 [feature.rna-tools.dependencies]
