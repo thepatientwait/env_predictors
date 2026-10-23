@@ -142,7 +142,10 @@ def nested_command(settings, config_file):
            "--scheduler", "greedy", "--max-status-checks-per-second", "2",
            "--group-components", "trnascan=1", "barrnap=1", "genome_spot_features=1"]
     if settings.get("profile"):
-        cmd += ["--profile", settings["profile"]]
+        profile = os.path.expanduser(settings["profile"])
+        if os.sep in profile and not os.path.isdir(profile):
+            sys.exit(f"snakemake profile directory not found: {profile}")
+        cmd += ["--profile", profile]
     if settings.get("rerun_incomplete"):
         cmd.append("--rerun-incomplete")
     if settings.get("use_conda"):
