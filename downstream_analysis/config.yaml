@@ -74,6 +74,10 @@ downstream_analysis:
 
   # which unlabelled samples can be predicted well? (scripts/applicability_domain.py; explained in docs/analysis_steps.md)
   applicability:
+    # targets whose unlabelled samples are restricted to those whose value in this metadata column also occurs among the labelled
+    # samples of the target (left join on the training metadata); samples without a value are excluded. Predictions are still made
+    # for all samples and flagged `supported`; the applicability analysis reports both (all samples = negative control).
+    support_filter: {oxy: organism}
     pca_variance: 0.95          # distances are computed in a PCA space keeping this share of the variance
     max_components: 150
     k: 5                        # neighbours for the kNN distance
@@ -81,6 +85,7 @@ downstream_analysis:
     level: 0.9                  # coverage of the score-dependent intervals
     physical_bounds: {ph: [0, 14], oxy: [0, null], temp: [null, null]}   # intervals are clipped to these limits
     bins: 5                     # distance bins (equal count)
+    distance_cutoffs: [0.2, 0.4, 0.6, 0.8, 0.9, 0.95, 1.0]   # keep labelled samples up to these quantiles of the distance score
     pred_bins: 5                # bins of the predicted value (see conformal.bins)
     p_confident: 0.6            # P(error <= tolerance) classes
     p_low: 0.4

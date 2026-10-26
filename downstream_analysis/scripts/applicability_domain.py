@@ -15,6 +15,8 @@ Calibration uses the leave-one-bioproject-out (LOGO) predictions of the same mod
 labelled sample is related to its knn_rel score by
   * isotonic regression  ->  P(error <= tolerance | score)   ('p_good')  and expected |error|
   * score-bin (Mondrian) conformal quantiles -> a 90 % interval half-width that GROWS with the score (`halfwidth_dist`)
+  * `supported`: for targets with applicability.support_filter (oxygen), false for unlabelled samples whose organism does not occur among the
+    labelled samples (see predict_unlabelled.py). domain_class itself ignores it, so the "all samples" summary is the negative control.
   * bins of the PREDICTED value (Mondrian, pooled fallback for thin bins) -> `halfwidth_pred`, the half-width of the interval
     `pred_lower`..`pred_upper` reported for every sample
 Each unlabelled sample is then classed confident / borderline / low confidence / out of domain.
@@ -171,11 +173,14 @@ def main():
     out = pl.concat([table(lab["acc"], knn_L, adv_L, rfs_L, ZL, True), table(unl["acc"], knn_U, adv_U, rfs_U, ZU, False)])
     # prediction and interval: unlabelled samples use the refitted model's prediction, labelled ones their leave-one-bioproject-out
     # prediction. halfwidth_pred (bin of the predicted value, pooled fallback) is the interval used; halfwidth_dist is reported too.
+    raw = pl.read_csv(snakemake.input["predictions"]).filter(pl.col("real_or_pred") == "pred")
+    if "supported" not in raw.columns:
+        raw = raw.with_columns(pl.lit(True).alias("supported"))
     preds = pl.concat([
-        pl.read_csv(snakemake.input["predictions"]).filter(pl.col("real_or_pred") == "pred").select("acc", pl.col("value").alias("pred")),
-        logo.select("acc", pl.col("logo_pred").alias("pred")),
+        raw.select("acc", pl.col("value").alias("pred"), "supported"),
+        logo.select("acc", pl.col("logo_pred").alias("pred"), pl.lit(True).alias("supported")),
     ]).unique("acc", keep="first")
-    out = out.join(preds, on="acc", how="left").with_columns(
+    out = out.join(preds, on="acc", how="left").with_columns(pl.col("supported").fill_null(True)).with_columns(
         pl.col("pred").map_batches(lambda c: pl.Series(q_pred[bin_index(c.fill_null(np.nanmedian(logo_pred)).to_numpy(), pred_edges)]),
                                    return_dtype=pl.Float64).alias("halfwidth_pred"))
     # intervals are cut at the physical limits of the quantity (e.g. oxygen cannot be negative); a null limit = unbounded

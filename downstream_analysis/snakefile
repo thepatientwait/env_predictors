@@ -138,7 +138,7 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement", "applicability_summary"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -705,6 +705,52 @@ rule applicability_domain:
         "scripts/applicability_domain.py"
 
 
+# do samples close to the labelled data get narrower prediction intervals? (nested leave-one-bioproject-out evaluation)
+rule distance_conformal:
+    input:
+        scores   = OUT["applicability_dir"] + "/{target}.csv",
+        points   = OUT["applicability_dir"] + "/{target}_calibration_points.csv",
+        metadata = UP_METADATA,
+    output:
+        bins    = OUT["applicability_dir"] + "/{target}_distance_conformal_bins.csv",
+        curve   = OUT["applicability_dir"] + "/{target}_distance_conformal_curve.csv",
+        methods = OUT["applicability_dir"] + "/{target}_distance_conformal_methods.csv",
+    params:
+        logfile = "logs/distance_conformal/{target}.log",
+        cfg = CFG_AD, level = CFG_CONFORMAL["headline_level"],
+    wildcard_constraints:
+        target = "|".join(TARGETS)
+    threads: 1
+    retries: rule_resources("collect_logo_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
+        runtime = rule_resources("collect_logo_metrics")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/distance_conformal.py"
+
+
+rule fig_distance_conformal:
+    input:
+        curves = expand(OUT["applicability_dir"] + "/{target}_distance_conformal_curve.csv", target=TARGETS),
+        bins   = expand(OUT["applicability_dir"] + "/{target}_distance_conformal_bins.csv", target=TARGETS),
+    output:
+        fig_out("distance_conformal")
+    params:
+        logfile = "logs/fig_distance_conformal/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TARGETS, level = CFG_CONFORMAL["headline_level"],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_distance_conformal.py"
+
+
 rule fig_applicability:
     input:
         scores      = expand(OUT["applicability_dir"] + "/{target}.csv", target=TARGETS),
@@ -826,6 +872,7 @@ rule predict_unlabelled:
         predictions = PRED_PATTERN
     params:
         logfile = "logs/predict_unlabelled/{feature_type}~{sub_type}~{target}~{model}.log",
+        support_column = lambda wildcards: CFG_AD["support_filter"].get(wildcards.target),
     wildcard_constraints:
         feature_type = "[^/]+",
         sub_type     = "[^/]+",

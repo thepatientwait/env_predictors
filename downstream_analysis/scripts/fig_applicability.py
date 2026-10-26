@@ -5,7 +5,8 @@ B  |leave-one-bioproject-out error| against the distance to labelled samples fro
    per distance bin = interval half-width; dashed: tolerance for 'predicted well'; dotted: out-of-domain cut-off)
 C  distribution of that distance for labelled samples (other bioprojects) and for unlabelled samples; AUC = how well a classifier
    separates labelled from unlabelled samples (0.5 = indistinguishable, 1 = fully separable)
-D  share of unlabelled samples in each confidence class, overall and by environment domain
+D  share of unlabelled samples in each confidence class, overall and by environment domain; for targets with a support filter
+   (oxygen) also for samples whose organism does / does not occur among the labelled samples ("All" is then the negative control)
 """
 import os
 
@@ -112,6 +113,9 @@ def main():
             sub = unl if key == "all" else unl.filter(pl.col("domain") == key)
             if sub.height:
                 shown.append((label, sub))
+        if unl.filter(~pl.col("supported")).height:     # support filter: "All" is the negative control
+            shown[0] = ("All\n(control)", shown[0][1])
+            shown += [("Supported", unl.filter(pl.col("supported"))), ("Unsupported", unl.filter(~pl.col("supported")))]
         for y, (label, sub) in enumerate(shown):
             left = 0.0
             for cls in CLASSES:
@@ -121,7 +125,7 @@ def main():
                     ax.text(left + share / 2, y, f"{share:.0f}", ha="center", va="center", fontsize=S(5.5), color="white")
                 left += share
         ax.set_yticks(range(len(shown)))
-        ax.set_yticklabels([f"{l}\n$n$={s.height:,}" for l, s in shown], fontsize=S(5.5))
+        ax.set_yticklabels([f"{l}\n$n$={s.height:,}" if "\n" not in l else f"{l}, $n$={s.height:,}" for l, s in shown], fontsize=S(5.5))
         ax.invert_yaxis()
         ax.set_xlim(0, 100)
         ax.set_xlabel("Share of samples (%)")

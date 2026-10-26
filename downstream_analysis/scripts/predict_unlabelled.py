@@ -4,7 +4,11 @@ The hyper-parameters of the pickled (train-only) best estimator are reused, but 
 model is refitted on ALL labelled samples (train + test) before predicting. Only the
 selected feature columns are read from the (multi-GB) sample feature table.
 
-Output columns: acc, value, real_or_pred  ('real' = measured label, 'pred' = prediction).
+Output columns: acc, value, real_or_pred, supported  ('real' = measured label, 'pred' = prediction).
+`supported` (predictions only; measured labels are always true): for targets with a support filter (applicability.support_filter,
+e.g. oxygen -> organism) an unlabelled sample is supported when its value in that metadata column also occurs among the LABELLED
+samples of the target (a left join on the training metadata); a missing value is unsupported. Downstream figures drop unsupported
+predictions (common.loaders.load_top_predictions); the applicability analysis keeps them as a negative control.
 """
 import os
 import pickle
@@ -26,6 +30,7 @@ METADATA = snakemake.input["metadata"]
 OUTPUT = snakemake.output["predictions"]
 THREADS = int(snakemake.threads)
 TARGET = snakemake.wildcards["target"]
+SUPPORT_COLUMN = snakemake.params["support_column"]      # metadata column that must match a labelled sample, or None
 
 
 def load_labelled():
@@ -59,8 +64,14 @@ def main():
         raise ValueError("pickled model features differ from the selected-feature table")
     logger.info(f"{len(features)} features, {labelled.height} labelled samples")
 
-    meta = pl.read_csv(METADATA, infer_schema_length=10000).select("acc", f"label~{TARGET}")
+    meta_cols = ["acc", f"label~{TARGET}"] + ([SUPPORT_COLUMN] if SUPPORT_COLUMN else [])
+    meta = pl.read_csv(METADATA, infer_schema_length=10000).select(meta_cols)
     unlabelled_accs = meta.filter(pl.col(f"label~{TARGET}").is_null())["acc"].to_list()
+    if SUPPORT_COLUMN:
+        known = set(meta.filter(pl.col(f"label~{TARGET}").is_not_null())[SUPPORT_COLUMN].drop_nulls().to_list())
+        support = dict(zip(meta["acc"], [v in known if v is not None else False for v in meta[SUPPORT_COLUMN]]))
+        logger.info(f"support filter on '{SUPPORT_COLUMN}': {len(known)} labelled levels; "
+                    f"{sum(support[a] for a in unlabelled_accs)} of {len(unlabelled_accs)} unlabelled samples supported")
 
     table = load_feature_table(features, unlabelled_accs)
     logger.info(f"{table.height} unlabelled samples with features")
@@ -88,9 +99,10 @@ def main():
     if r < 0.5:
         logger.warning("refitted and train-only predictions disagree strongly (r < 0.5)")
 
+    pred_supported = [support.get(a, False) for a in table["acc"]] if SUPPORT_COLUMN else [True] * table.height
     out = pl.concat([
-        pl.DataFrame({"acc": labelled["acc"], "value": y_lab, "real_or_pred": "real"}),
-        pl.DataFrame({"acc": table["acc"], "value": pred, "real_or_pred": "pred"}),
+        pl.DataFrame({"acc": labelled["acc"], "value": y_lab, "real_or_pred": "real", "supported": True}),
+        pl.DataFrame({"acc": table["acc"], "value": pred, "real_or_pred": "pred", "supported": pred_supported}),
     ])
     os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
     out.write_csv(OUTPUT)

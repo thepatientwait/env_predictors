@@ -41,12 +41,13 @@ def add_labels(df, taxonomic_types=("rank_relabund",)):
     )
 
 
-def load_top_predictions(top_models_csv, prediction_files, metadata_csv):
+def load_top_predictions(top_models_csv, prediction_files, metadata_csv, include_unsupported=False):
     """Predictions of each target's top model joined to sample metadata.
 
     `prediction_files` must be in the row order of `top_models_csv` (the snakefile
     builds it that way). Columns: target, feature_type, sub_type, model, acc, value,
     real_or_pred, domain (display names), latitude, longitude, depth_m, year.
+    Predictions flagged `supported == false` (applicability.support_filter) are dropped unless `include_unsupported`.
     """
     from common.naming import DOMAIN_NAMES
 
@@ -70,7 +71,13 @@ def load_top_predictions(top_models_csv, prediction_files, metadata_csv):
         missing = {"acc", "value", "real_or_pred"} - set(preds.columns)
         if missing:
             raise ValueError(f"{path}: missing columns {sorted(missing)}")
-        frames.append(preds.with_columns(
+        if "supported" in preds.columns and not include_unsupported:
+            dropped = preds.filter(~pl.col("supported")).height
+            if dropped:
+                import logging
+                logging.getLogger("loaders").info(f"{row['target']}: {dropped} unsupported predictions dropped")
+            preds = preds.filter(pl.col("supported"))
+        frames.append(preds.drop("supported", strict=False).with_columns(
             pl.lit(row["target"]).alias("target"), pl.lit(row["feature_type"]).alias("feature_type"),
             pl.lit(row["sub_type"]).alias("sub_type"), pl.lit(row["model"]).alias("model")))
     return pl.concat(frames).join(meta, on="acc", how="left")

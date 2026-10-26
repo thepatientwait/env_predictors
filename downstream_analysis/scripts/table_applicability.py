@@ -15,8 +15,11 @@ for target, scores, cal in zip(snakemake.params["targets"], snakemake.input["sco
     base = {"Target": TARGET_LABELS.get(target, target), "Tolerance": float(c["tolerance"][0]),
             "Spearman(score, LOGO error)": float(c["spearman_knn"][0]), "Adversarial AUC": float(c["adv_auc"][0]),
             "Components": int(c["n_components"][0])}
-    for dom in ["all", "marine", "terrestrial", "both"]:
-        sub = d if dom == "all" else d.filter(pl.col("domain") == dom)
+    groups = [("all", d), ("marine", d.filter(pl.col("domain") == "marine")), ("terrestrial", d.filter(pl.col("domain") == "terrestrial")),
+              ("both", d.filter(pl.col("domain") == "both"))]
+    if d.filter(~pl.col("supported")).height:      # target with a support filter: "all" above is the negative control
+        groups += [("supported only", d.filter(pl.col("supported"))), ("unsupported", d.filter(~pl.col("supported")))]
+    for dom, sub in groups:
         if sub.height == 0:
             continue
         shares = {k: float((sub["domain_class"] == k).mean()) for k in ("confident", "borderline", "low", "out_of_domain")}

@@ -234,9 +234,52 @@ as a weak guide.
 
 ## 7. Predictions for unlabelled samples
 
-`predict_unlabelled` refits the selected model on all labelled samples and predicts the rest. Predictions are shrunk
-towards the training mean (random forest), the unlabelled population differs from the labelled one, and the
-applicability-domain classes above should be used to qualify any map or distribution of predictions.
+`predict_unlabelled` refits the selected model on all labelled samples and predicts the rest. Predictions are shrunk towards the training
+mean (random forest), the unlabelled population differs from the labelled one, and the applicability-domain classes above should be used to
+qualify any map or distribution of predictions.
+
+**Support filter** (`applicability.support_filter`, currently `oxy: organism`). For these targets an unlabelled sample is *supported* only if
+its value in the named metadata column also occurs among the labelled samples of the target (a left join on the training metadata); samples
+without a value are unsupported. For oxygen and `organism`, 23,462 of 66,992 unlabelled samples are supported (the biome column would keep
+43,666 of 70,643, 21,952 have no biome; switch with `support_filter: {oxy: biome}`). All samples are still predicted and carry `supported` in
+the prediction file; the prediction figures and tables (`common.loaders.load_top_predictions`) drop unsupported ones, while the applicability
+analysis reports both groups: "All" is then the **negative control** (the unfiltered analysis) next to "Supported" and "Unsupported" rows.
+The filter does not change what is trained on. For oxygen, supported samples are mostly classed confident or borderline (56 %), unsupported
+ones almost all low (90 %), which is the filter doing what the distance score already suggests.
+
+### Distance and conformal intervals (`distance_conformal`, figure `distance_conformal`)
+
+Question: do samples that sit close to the labelled data get narrower prediction intervals? Everything is evaluated out-of-bioproject (bin
+edges, quantiles and the sigma model of a held-out bioproject come from the other bioprojects only), on the distance score of section 6.
+Methods: **pooled** (one quantile), **distance-binned** (5 equal-count bins) and **normalised** (`pred +- q*sigma(distance, pred)`, sigma a
+shallow boosted-tree model of |error|). Also a **cut-off curve**: keep only labelled samples up to a distance cut-off, recalibrate within them,
+and report width, coverage and the share of unlabelled samples that qualify. Results (90 % level):
+
+| | pH | Oxygen |
+| --- | --- | --- |
+| width, nearest 20 % of labelled samples (distance-binned) / pooled | 2.1 / 2.9 | 146 / 375 µmol/kg |
+| width, farthest 20 % (distance-binned) / pooled | 5.4 / 2.9 | 443 / 291 |
+| coverage in the farthest 20 %, pooled interval | 0.79 | 0.51 |
+| coverage overall, distance-binned / pooled | 0.90 / 0.90 | 0.90 / 0.87 |
+| unlabelled samples within the cut-off that gives ~0.9 coverage and a width of 2.0 (pH) / 120 (oxygen) | 12 % | 3 % |
+
+So close samples do get narrower intervals (pH about 30 % narrower, oxygen about 60 %), and the pooled interval over-covers near the data and
+under-covers far from it (oxygen 0.51 in the farthest bin). The domain check shows this is not just marine vs terrestrial: within marine
+oxygen the width still rises from 147 to 458 across the bins, within terrestrial pH from 2.1 to 5.4. Terrestrial oxygen has no labelled samples in
+the nearest bins at all, and the pooled interval covers only 0.44 of it. The normalised interval is mostly narrower than the distance-binned
+one with slightly lower coverage (0.86-0.87).
+
+## 7b. Planned extensions (not started)
+
+* **Ensembles** (prediction-level: mean, median, inverse-LOBO-error weights, greedy selection, stacking; feature-level: top-k per set;
+  mixed model types and taxonomic + genome models), evaluated on the test partition and nested leave-one-bioproject-out, entering the model
+  scoring as extra models. Replaces the greedy averaging in `ensemble_average.py` / `ensemble_features.py`, which scores on the data it selects on.
+* **Group-specific vs general models** for domain, biome and the organisms with enough bioprojects: general, specific, general + group
+  indicator, feed-forward (out-of-bioproject general prediction as a feature), residual fitting and shrinkage; paired differences with a
+  cluster bootstrap over bioprojects and a learning curve against group size.
+* **Tail-weighted training** (inverse-density sample weights, label-distribution smoothing, tail-weighted objective, hypoxic/oxic two-stage
+  model), judged on error and bias within label strata (oxygen < 25, 25-100, > 100 µmol/kg) next to overall R2, with no fixed target yet.
+* All run through one evaluation harness; after the sample-wise recompute, with temperature included once its models exist.
 
 ## 8. Niche analysis (temperature)
 
