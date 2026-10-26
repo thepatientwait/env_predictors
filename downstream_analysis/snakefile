@@ -46,6 +46,7 @@ CFG_CONFORMAL = DS_CFG["conformal"]
 CFG_NICHE = DS_CFG["niche"]
 CFG_AD = DS_CFG["applicability"]
 CFG_ENS = DS_CFG["ensemble"]
+CFG_GM = DS_CFG["group_models"]
 NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
 OGT_ON = bool(CFG_WORKFLOW.get("ogt", False))
 OGT_SETS = list(MT_CFG["ogt"]["feature_sets"])
@@ -139,7 +140,7 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal", "ensemble", "group_models"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement", "applicability_summary"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -751,6 +752,33 @@ rule ensemble_eval:
         "scripts/ensemble_eval.py"
 
 
+# group-specific (domain / biome / organism) models versus the general model, incl. feed-forward of the general prediction
+rule group_models:
+    input:
+        model    = ad_input("model"),
+        train    = ad_input("train"),
+        lobo     = ad_input("logo"),
+        metadata = UP_METADATA,
+    output:
+        predictions = OUT["group_models_dir"] + "/{target}_predictions.csv",
+        metrics     = OUT["group_models_dir"] + "/{target}_metrics.csv",
+        deltas      = OUT["group_models_dir"] + "/{target}_deltas.csv",
+    params:
+        logfile = "logs/group_models/{target}.log",
+        cfg = CFG_GM,
+    wildcard_constraints:
+        target = "|".join(TARGETS)
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 4, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/group_models.py"
+
+
 # do samples close to the labelled data get narrower prediction intervals? (nested leave-one-bioproject-out evaluation)
 rule distance_conformal:
     input:
@@ -795,6 +823,46 @@ rule fig_distance_conformal:
         env("plots")
     script:
         "scripts/fig_distance_conformal.py"
+
+
+rule fig_ensemble:
+    input:
+        metrics = expand(OUT["ensemble_dir"] + "/{target}_metrics.csv", target=TARGETS),
+        deltas  = expand(OUT["ensemble_dir"] + "/{target}_deltas.csv", target=TARGETS),
+    output:
+        fig_out("ensemble")
+    params:
+        logfile = "logs/fig_ensemble/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_ensemble.py"
+
+
+rule fig_group_models:
+    input:
+        metrics = expand(OUT["group_models_dir"] + "/{target}_metrics.csv", target=TARGETS),
+        deltas  = expand(OUT["group_models_dir"] + "/{target}_deltas.csv", target=TARGETS),
+    output:
+        fig_out("group_models")
+    params:
+        logfile = "logs/fig_group_models/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_group_models.py"
 
 
 rule fig_applicability:

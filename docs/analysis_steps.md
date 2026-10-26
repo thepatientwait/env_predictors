@@ -269,17 +269,66 @@ oxygen the width still rises from 147 to 458 across the bins, within terrestrial
 the nearest bins at all, and the pooled interval covers only 0.44 of it. The normalised interval is mostly narrower than the distance-binned
 one with slightly lower coverage (0.86-0.87).
 
-## 7b. Planned extensions (not started)
+## 7b. Ensembles, group-specific models and the evaluation harness
 
-* **Ensembles** (prediction-level: mean, median, inverse-LOBO-error weights, greedy selection, stacking; feature-level: top-k per set;
-  mixed model types and taxonomic + genome models), evaluated on the test partition and nested leave-one-bioproject-out, entering the model
-  scoring as extra models. Replaces the greedy averaging in `ensemble_average.py` / `ensemble_features.py`, which scores on the data it selects on.
-* **Group-specific vs general models** for domain, biome and the organisms with enough bioprojects: general, specific, general + group
-  indicator, feed-forward (out-of-bioproject general prediction as a feature), residual fitting and shrinkage; paired differences with a
-  cluster bootstrap over bioprojects and a learning curve against group size.
-* **Tail-weighted training** (inverse-density sample weights, label-distribution smoothing, tail-weighted objective, hypoxic/oxic two-stage
-  model), judged on error and bias within label strata (oxygen < 25, 25-100, > 100 µmol/kg) next to overall R2, with no fixed target yet.
-* All run through one evaluation harness; after the sample-wise recompute, with temperature included once its models exist.
+Shared harness (`scripts/common/harness.py`): every variant is scored on the same samples overall and **within label strata** (oxygen:
+< 25, 25-100, >= 100 umol/kg; `ensemble.strata`), and compared with a reference by paired differences in MAE/RMSE whose 95 % interval comes
+from a **cluster bootstrap over bioprojects** (the unit of shift). Results below are provisional: current (old) sample-wise features,
+pH and oxygen only (temperature is included automatically once its models exist), `rf` only.
+
+### Ensembles (`ensemble_eval`, figure `ensemble`; `results/ensemble/<target>_{metrics,deltas,test_predictions}.csv`)
+
+Members = best aggregate/weighting of each feature type and model type (`best_strategy.csv`; other model types plug in when trained), on
+the samples they share (pH 1,147 LOBO / 262 test, oxygen 1,363 / 205). Strategies: mean, median, inverse-MSE weights, greedy selection with
+replacement (Caruana), non-negative stacking, and stacking per domain. Combination weights are fitted on the members' leave-one-bioproject-
+out (LOBO) predictions and judged (a) on the test partition and (b) by a nested LOBO (weights of a held-out bioproject come from the
+other bioprojects' LOBO predictions). The reference is the best single member by LOBO RMSE. Caveat shared by all strategies: a member's
+LOBO prediction for another bioproject came from a model that saw the held-out one in training.
+
+| | reference | best ensemble (nested LOBO) | RMSE change, 95 % CI | best ensemble (test) | RMSE change, 95 % CI |
+| --- | --- | --- | --- | --- | --- |
+| pH | GenomeSPOT, RMSE 1.02 | greedy / inverse-MSE | +0.01 (-0.06, +0.07) | stacking per domain | -0.01 (-0.09, +0.07) |
+| Oxygen | eggNOG, RMSE 91.6 | inverse-MSE / mean | +11 (-9, +28) | stacking | -0.4 (-3.1, +1.7) |
+
+So **no ensemble beats the best single model beyond noise**: for pH the combinations are indistinguishable from GenomeSPOT, and for oxygen
+they are no better than eggNOG (stacking and per-domain stacking are clearly worse in nested LOBO, R2 -0.2 against 0.25, because 11
+bioprojects are too few to learn weights that transfer). In the oxygen tail (< 25 umol/kg, n = 172) every strategy has a large positive
+bias (+150 for eggNOG, +200 for the ensembles): the models essentially cannot predict hypoxic samples for a new bioproject, and averaging
+makes it worse because the other members are worse. Feature-level ensembles (top-k features per set, one model) are not implemented yet.
+
+### Group-specific versus general models (`group_models`, figure `group_models`; `results/group_models/<target>_*.csv`)
+
+For each group (factor domain / biome / organism, groups with >= 100 labelled samples from >= 4 bioprojects) every bioproject of the
+group is held out in turn and predicted by: **general** (the existing LOBO prediction), **specific** (same model type and hyper-parameters,
+trained on the group's other bioprojects only, trees capped at 150), **indicator** (general training set plus one-hot group columns),
+**feed-forward** (group model with the general model's out-of-bioproject prediction as an extra feature), **residual** (group model fitted
+to y minus the general prediction, added back), **shrink** (n/(n+100) * specific + rest * general). The general predictions of training
+samples are their LOBO predictions (small leak, as above). Pooled paired RMSE differences against the general model (positive = worse):
+
+| | specific | indicator | feed-forward | residual | shrink |
+| --- | --- | --- | --- | --- | --- |
+| pH, domain (59 bioprojects) | +0.04 (-0.05, +0.13) | +0.00 (-0.02, +0.02) | +0.03 (-0.06, +0.14) | +0.08 (+0.01, +0.17) | +0.01 (-0.05, +0.06) |
+| pH, biome (28) | +0.12 (+0.01, +0.31) | -0.00 | +0.10 (+0.01, +0.24) | +0.07 | +0.06 |
+| pH, organism (16) | +0.13 (+0.02, +0.29) | +0.01 | +0.12 (+0.03, +0.25) | +0.08 (+0.02, +0.16) | +0.07 |
+| Oxygen, domain (8) | -3.3 (-23, +5) | +1.1 (+0.1, +2.7) | +0.7 (-7, +5) | +9.4 (-0.2, +22) | -3.7 (-22, +5) |
+| Oxygen, organism (6) | +14 (+2, +24) | +1.2 | +15 (-0, +26) | +3.8 | +12 (+1, +20) |
+
+Groups with enough data are few (pH: 2 domains, 3 biomes, 2 organisms; oxygen: marine only / Gyre / marine metagenome), so these are mostly
+**the large terrestrial or marine groups against the rest, not a comparison across biomes**. Findings: specialising never helps
+significantly; it usually hurts (pH marine, freshwater, temperate forest) because the group has fewer training bioprojects, and the largest
+group (pH terrestrial, 864 samples) is the only one where specific/feed-forward are not worse. Group indicators change nothing.
+Feed-forward is not better than the specific model, i.e. the general prediction adds no information a group model cannot already get.
+The **residual** model changes the oxygen tail: in the marine domain it lowers the error of samples < 25 umol/kg (MAE 86 -> 62, bias +86 ->
++50, RMSE change -22 with CI -25..-20, n = 46) at the price of the bulk (>= 100: +12, CI +2..+24). Tail stratum sizes are small, so this
+is a lead for the tail-weighted loss work and not a result.
+
+## 7c. Planned (not started)
+
+* **Feature-level ensembles** (top-k features per feature set by within-set rank, concatenated, one model) in the same harness.
+* **Tail-weighted training** for oxygen (inverse-density sample weights, label-distribution smoothing, tail-weighted objective, hypoxic/oxic
+  two-stage model, residual correction, with and without group models), judged on error and bias in the strata above next to overall R2.
+  The tail bias quantified above (+150 umol/kg for samples < 25) is the baseline to beat.
+* **Re-run after the sample-wise recompute**, with temperature and other model types included.
 
 ## 8. Niche analysis (temperature)
 

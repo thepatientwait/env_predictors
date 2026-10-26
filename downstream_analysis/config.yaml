@@ -103,6 +103,17 @@ downstream_analysis:
     # label strata for tail-aware metrics (edges; empty = overall only)
     strata: {ph: [], oxy: [25, 100], temp: []}
 
+  # group-specific vs general models (scripts/group_models.py)
+  group_models:
+    group_factors: [domain, biome, organism]
+    min_group_samples: 100       # a group must have this many labelled samples ...
+    min_group_bioprojects: 4     # ... from at least this many bioprojects (each is held out in turn)
+    shrink_k: 100                # shrink variant: w = n_group / (n_group + k)
+    max_trees: 150               # cap on n_estimators of the refitted models (many fits)
+    n_bootstrap: 1000
+    seed: 42
+    strata: {ph: [], oxy: [25, 100], temp: []}
+
   statistics:
     n_bootstrap: 1000
     ci_level: 0.95
