@@ -45,6 +45,7 @@ CFG_STATS = DS_CFG["statistics"]
 CFG_CONFORMAL = DS_CFG["conformal"]
 CFG_NICHE = DS_CFG["niche"]
 CFG_AD = DS_CFG["applicability"]
+CFG_ENS = DS_CFG["ensemble"]
 NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
 OGT_ON = bool(CFG_WORKFLOW.get("ogt", False))
 OGT_SETS = list(MT_CFG["ogt"]["feature_sets"])
@@ -192,6 +193,23 @@ def top_row(target):
     import polars as pl
     top = pl.read_csv(checkpoints.select_models.get().output.top_models)
     return top.filter(pl.col("target") == target).row(0, named=True)
+
+
+def ensemble_members(target):
+    """best_strategy rows (best aggregate/weighting per feature type and model) of `target`; waits for select_models."""
+    import polars as pl
+    best = pl.read_csv(checkpoints.select_models.get().output.best_strategy).filter(pl.col("target") == target)
+    return [dict(feature_type=r["feature_type"], sub_type=r["sub_type"], target=r["target"], model=r["model"])
+            for r in best.iter_rows(named=True)]
+
+
+def ens_input(kind):
+    def _f(wildcards):
+        ms = ensemble_members(wildcards.target)
+        if kind == "test_results":
+            return [mt_path(MT_PATHS["final"]["test_results"]).format(**m) for m in ms]
+        return [mt_path(MT_PATHS["logo"]["predictions"]).format(group_factor=CFG_CONFORMAL["headline_factor"], **m) for m in ms]
+    return _f
 
 
 def ad_input(kind):
@@ -703,6 +721,34 @@ rule applicability_domain:
         env("predict")
     script:
         "scripts/applicability_domain.py"
+
+
+# prediction-level ensembles of the best model per feature type: weights fitted on leave-one-bioproject-out predictions, judged on the
+# test partition and by a nested leave-one-bioproject-out, against the best single member (scripts/ensemble_eval.py)
+rule ensemble_eval:
+    input:
+        best_strategy    = OUT["best_strategy_csv"],
+        test_results     = ens_input("test_results"),
+        lobo_predictions = ens_input("lobo_predictions"),
+        metadata         = UP_METADATA,
+    output:
+        metrics          = OUT["ensemble_dir"] + "/{target}_metrics.csv",
+        deltas           = OUT["ensemble_dir"] + "/{target}_deltas.csv",
+        test_predictions = OUT["ensemble_dir"] + "/{target}_test_predictions.csv",
+    params:
+        logfile = "logs/ensemble_eval/{target}.log",
+        cfg = CFG_ENS,
+    wildcard_constraints:
+        target = "|".join(TARGETS)
+    threads: 1
+    retries: rule_resources("collect_logo_metrics")["retries"]
+    resources:
+        mem_mb  = rule_resources("collect_logo_metrics")["mem_mb"],
+        runtime = rule_resources("collect_logo_metrics")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/ensemble_eval.py"
 
 
 # do samples close to the labelled data get narrower prediction intervals? (nested leave-one-bioproject-out evaluation)

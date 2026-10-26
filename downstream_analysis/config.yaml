@@ -93,6 +93,16 @@ downstream_analysis:
     adv_max_unlabelled: 10000
     seed: 42
 
+  # prediction-level ensembles (scripts/ensemble_eval.py) of the best model of each feature type / model type
+  ensemble:
+    strategies: [mean, median, invmse, greedy, stack, stack_domain]
+    greedy_rounds: 25
+    min_domain_n: 100            # stack_domain: a domain with fewer calibration samples uses the global stack
+    n_bootstrap: 1000
+    seed: 42
+    # label strata for tail-aware metrics (edges; empty = overall only)
+    strata: {ph: [], oxy: [25, 100], temp: []}
+
   statistics:
     n_bootstrap: 1000
     ci_level: 0.95

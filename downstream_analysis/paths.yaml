@@ -16,6 +16,7 @@ downstream_analysis:
       conformal_bins_csv: "results/tables/conformal_bins.csv"
       ogt_baselines_csv: "results/tables/ogt_baselines.csv"
       applicability_dir: "results/applicability"
+      ensemble_dir: "results/ensemble"
       baselines_csv: "results/tables/baselines.csv"
       ogt_conformal_csv: "results/tables/ogt_conformal.csv"
       traits_csv: "results/tables/trait_correlations.csv"
