@@ -322,13 +322,54 @@ The **residual** model changes the oxygen tail: in the marine domain it lowers t
 +50, RMSE change -22 with CI -25..-20, n = 46) at the price of the bulk (>= 100: +12, CI +2..+24). Tail stratum sizes are small, so this
 is a lead for the tail-weighted loss work and not a result.
 
+### Feature-level ensembles (`feature_ensemble`, figure `feature_ensemble`; `results/ensemble/<target>_feature_{metrics,deltas}.csv`)
+
+Top-k features (k = 10, 25, 50, 100) of every feature set (impurity importance of a model fitted on that set), concatenated, one model of
+the top model's type; plus "all selected features of all sets". Evaluated by 5-fold CV grouped by bioproject over the training partition
+(importances are recomputed inside each fold, so held-out bioprojects play no part in choosing features) and by train -> test; reference =
+best single set by CV RMSE (GenomeSPOT for pH, eggNOG for oxygen). The Boruta pre-selection of each set used the whole training partition
+and is shared by every variant.
+
+* **pH:** in grouped CV the top-10 combination is better than GenomeSPOT alone: RMSE 0.96 vs 1.01, change -0.047 (95 % CI -0.088 to -0.012);
+  top-25/50/100 move in the same direction but are not significant, and "all selected features" is worse (+0.09). On the test partition no
+  combination differs from GenomeSPOT (top-100 +0.01, CI -0.06 to +0.11; top-10 +0.08, CI -0.05 to +0.27), so the CV gain does not carry over.
+* **Oxygen:** no combination beats eggNOG in either scheme (CV: +13 to +14 for every k, CIs include 0; test: top-100 +1.0, top-10 +8.6).
+
+Together with the prediction-level ensembles this gives the same answer: with these features, combining feature sets does not improve on the
+best single set beyond what the data can resolve.
+
+### Tail-aware training for oxygen (`tail_models`, figure `tail_models`; `results/tail_models/oxy_*.csv`)
+
+Nested leave-one-bioproject-out over the training partition (11 bioprojects, 1,363 samples), all variants on the top model's features and
+hyper-parameters (100 trees). Variants: plain refit, inverse-density sample weights (gamma 0.5 and 1, weights capped at 20 x median),
+label-distribution-smoothing weights, two-stage (classifier for < 50 umol/kg + separate regressors), histogram gradient boosting with and
+without weights, and an isotonic correction of the plain prediction. Strata: < 25 (n = 172), 25-100 (77), >= 100 (1,114) umol/kg.
+
+| | MAE < 25 | bias < 25 | MAE >= 100 | overall RMSE |
+| --- | --- | --- | --- | --- |
+| plain refit | 149 | +149 | 44 | 91.4 |
+| inverse density, gamma 0.5 | 160 (+11, CI -1..16) | +160 | 46 | 96.4 (+4.9, CI 0.6..9.4) |
+| inverse density, gamma 1 | 168 (+19) | +168 | 44 | 97.1 (+5.7) |
+| label-smoothing weights | 168 (+19) | +169 | 45 | 97.0 (+5.6) |
+| two-stage | 174 (+25, CI 1.6..31) | +174 | 44 | 96.2 (+4.7) |
+| gradient boosting / weighted | 147 / 169 | +147 / +169 | 46 / 48 | 94.8 / 102.9 |
+| isotonic correction | 142 (-6.7, CI -19..31) | +140 | 65 | 108.1 (+16.6, CI 2.6..42) |
+
+**No variant improves the tail**: every re-weighting makes tail error equal or larger and the overall error larger; the isotonic correction
+lowers the tail error a little at a large cost in the bulk. The reason is in the data, not the loss (panel F): 67 % of the samples below
+50 umol/kg (119 of the 172 below 25) come from one bioproject, a lake (PRJEB38681; the rest from a few marine studies). With that
+bioproject held out the tail MAE is 152 umol/kg; with its bioproject in training (ordinary random CV) it is 39. There is no other low-oxygen
+lake data to learn from, so up-weighting the few remaining tail samples cannot help a model predict that study; it only distorts the fit
+elsewhere. Remedies are data, not weights: more low-oxygen studies (especially freshwater/sediment), or a covariate that identifies
+hypoxic habitat (depth, habitat metadata) fed into the model. The earlier group-model result that a residual correction helps the marine tail
+(section above) is a within-marine effect and does not change this.
+
 ## 7c. Planned (not started)
 
-* **Feature-level ensembles** (top-k features per feature set by within-set rank, concatenated, one model) in the same harness.
-* **Tail-weighted training** for oxygen (inverse-density sample weights, label-distribution smoothing, tail-weighted objective, hypoxic/oxic
-  two-stage model, residual correction, with and without group models), judged on error and bias in the strata above next to overall R2.
-  The tail bias quantified above (+150 umol/kg for samples < 25) is the baseline to beat.
-* **Re-run after the sample-wise recompute**, with temperature and other model types included.
+* **Re-run after the sample-wise recompute**, with temperature and other model types (gb, elastic net, mlp) included; ensembles and group
+  comparisons then use all of them as members.
+* **Habitat covariates for the oxygen tail** (depth, ecosystem/ENVO terms) as extra model inputs, tested in the harness against the tail strata.
+* Group-model comparison on more groups once more organisms/biomes have >= 4 labelled bioprojects.
 
 ## 8. Niche analysis (temperature)
 

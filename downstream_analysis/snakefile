@@ -1,3 +1,4 @@
+import types
 ########
 # init #
 ########
@@ -236,6 +237,8 @@ def ad_input(kind):
             return mt_path(MT_PATHS["logo"]["predictions"]).format(group_factor=CFG_CONFORMAL["headline_factor"], **k)
         if kind == "predictions":
             return PRED_PATTERN.format(**k)
+        if kind == "cv":
+            return mt_path(MT_PATHS["grid_search"]["predictions"]).format(**k)
     return _f
 
 
@@ -967,6 +970,7 @@ rule fig_tail_models:
         predictions = expand(OUT["tail_models_dir"] + "/{target}_predictions.csv", target=TAIL_TARGETS),
         metrics     = expand(OUT["tail_models_dir"] + "/{target}_metrics.csv", target=TAIL_TARGETS),
         deltas      = expand(OUT["tail_models_dir"] + "/{target}_deltas.csv", target=TAIL_TARGETS),
+        cv          = lambda wildcards: ad_input("cv")(types.SimpleNamespace(target=TAIL_TARGETS[0])),
     output:
         fig_out("tail_models")
     params:

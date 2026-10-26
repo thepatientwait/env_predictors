@@ -55,7 +55,7 @@ def main():
         if target in has_strata:
             m = pl.read_csv(snakemake.input["metrics"][j]).filter(pl.col("scheme") == "lobo")
             strata = [s for s in m["stratum"].unique().to_list() if s != "all"]
-            strata.sort(key=lambda s: float(s.replace("<", "").replace(">=", "").split("-")[0]))
+            strata.sort(key=lambda s: (0, float(s[1:])) if s.startswith("<") else ((2, float(s[2:])) if s.startswith(">=") else (1, float(s.split("-")[0]))))
             show = [ref] + [o for o in ("mean", "greedy", "stack") if o in m["strategy"].unique().to_list()]
             ax = axes[1, j]
             w = 0.8 / len(show)
