@@ -36,3 +36,29 @@ def mondrian_quantiles(scores, categories, alpha, min_n=20):
         s = scores[categories == cat]
         out[cat] = conformal_quantile(s, alpha) if len(s) >= min_n else pooled
     return out, pooled
+
+
+# ---- binned (Mondrian) conformal prediction -----------------------------------------------------------------------------
+# Calibration errors are split into bins of a covariate (the predicted value, or the distance to the training data) and every
+# bin gets its own quantile, so the interval width follows where the model is more or less reliable. A bin with fewer than
+# `min_n` calibration errors falls back to the pooled quantile.
+
+def quantile_bin_edges(values, n_bins):
+    """Edges of `n_bins` equal-count bins; the outer edges are +-inf so every new value falls in some bin."""
+    values = np.asarray(values, dtype=float)
+    inner = np.unique(np.quantile(values, np.linspace(0, 1, n_bins + 1)[1:-1]))
+    return np.concatenate([[-np.inf], inner, [np.inf]])
+
+
+def bin_index(values, edges):
+    return np.clip(np.searchsorted(edges, np.asarray(values, dtype=float), side="right") - 1, 0, len(edges) - 2)
+
+
+def binned_quantiles(scores, bins, n_bins, alpha, min_n=20):
+    """(per-bin quantiles with the pooled fallback, pooled quantile); `bins` are the bin indices of `scores`."""
+    scores = np.asarray(scores, dtype=float)
+    bins = np.asarray(bins)
+    pooled = conformal_quantile(scores, alpha)
+    q = np.array([conformal_quantile(scores[bins == b], alpha) if (bins == b).sum() >= min_n else pooled
+                  for b in range(n_bins)])
+    return q, pooled

@@ -36,6 +36,7 @@ downstream_analysis:
     levels: [0.8, 0.9, 0.95]
     headline_level: 0.9
     headline_factor: bioproject
+    bins: 5                     # equal-count bins of the predicted value for binned (Mondrian) conformal intervals
 
   niche:
     # sample-level temperature models used for realised niches. The taxonomic model is primary because it does
@@ -78,7 +79,9 @@ downstream_analysis:
     k: 5                        # neighbours for the kNN distance
     tolerance: {ph: 1.0, oxy: 75.0, temp: 5.0}   # an error below this counts as 'predicted well' (label units)
     level: 0.9                  # coverage of the score-dependent intervals
-    bins: 5
+    physical_bounds: {ph: [0, 14], oxy: [0, null], temp: [null, null]}   # intervals are clipped to these limits
+    bins: 5                     # distance bins (equal count)
+    pred_bins: 5                # bins of the predicted value (see conformal.bins)
     p_confident: 0.6            # P(error <= tolerance) classes
     p_low: 0.4
     ood_quantile: 0.99          # beyond this quantile of the labelled (leave-one-bioproject-out) scores = out of domain

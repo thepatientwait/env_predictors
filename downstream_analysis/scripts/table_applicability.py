@@ -22,7 +22,8 @@ for target, scores, cal in zip(snakemake.params["targets"], snakemake.input["sco
         shares = {k: float((sub["domain_class"] == k).mean()) for k in ("confident", "borderline", "low", "out_of_domain")}
         rows.append({**base, "Domain": dom, "n unlabelled": sub.height,
                      "Confident": shares["confident"], "Borderline": shares["borderline"], "Low": shares["low"],
-                     "Out of domain": shares["out_of_domain"], "Median half-width (90%)": float(sub["interval_halfwidth"].median())})
+                     "Out of domain": shares["out_of_domain"], "Median half-width, by predicted value": float(sub["halfwidth_pred"].median()),
+                     "Median half-width, by distance": float(sub["halfwidth_dist"].median())})
 write_table(pl.DataFrame(rows), snakemake.params["stem"],
             "Applicability domain of the selected models for unlabelled samples: share of samples by confidence class "
             "(P(error within tolerance) from leave-one-bioproject-out calibration) and diagnostics.",

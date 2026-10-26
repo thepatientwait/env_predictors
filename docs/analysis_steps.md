@@ -142,8 +142,24 @@ lat/lon/depth). The **error analysis** shows where the top model is biased (doma
 
 ## 5. Conformal prediction: what it shows
 
-A conformal interval is `prediction +- q`, where `q` is a high quantile of absolute errors on a calibration set. If new
-samples behave like the calibration samples, about 90 % of true values fall inside. The figure tests that "if":
+**Recipe (split conformal).** Take the model's absolute errors `|y - yhat|` on a calibration set; `q` is their ceil((n+1)*0.9)-th smallest
+value; the interval for a new prediction is `yhat +- q`. If the new sample is exchangeable with the calibration samples it is covered with
+probability >= 90 %, whatever the model (`conformal_quantile` in `scripts/common/conformal.py`).
+
+**Binned (Mondrian) conformal.** Split the calibration errors into bins of a covariate and compute one `q` per bin, so the interval width
+follows where the model is more or less reliable. The guarantee then holds within each bin. Four versions are computed:
+
+| version | calibration errors | binned by | where |
+| --- | --- | --- | --- |
+| pooled | one set | nothing: one `q` | `conformal` figure |
+| by domain (`cv_domain`) | random-CV errors | marine / terrestrial / both | `conformal_coverage.csv` |
+| by predicted value (`logo_predbin:<factor>`) | leave-one-bioproject-out (LOGO) errors | 5 equal-count bins of the predicted value (`conformal.bins`) | `conformal_bins` figure, `conformal_bins.csv`, `halfwidth_pred` |
+| by distance to the labelled data | LOGO errors | 5 equal-count bins of the kNN distance score (`applicability.bins`) | `applicability` figure, `halfwidth_dist` |
+
+A bin with fewer than 20 calibration errors uses the pooled quantile. For LOGO calibration a held-out bioproject never calibrates
+its own bin: its bin edges and quantiles come from the other bioprojects only.
+
+**Reading the `conformal` figure.** The calibration set varies:
 
 | calibrated on | checked on | observed |
 | --- | --- | --- |
@@ -152,10 +168,23 @@ samples behave like the calibration samples, about 90 % of true values fall insi
 | leave-one-bioproject-out errors | an unseen bioproject | ~86-90 % |
 | leave-one-bioproject-out errors | test set | ~78-99 % (test is an easier split) |
 
-Random-CV errors are far too small because samples within one study are near duplicates (CV R2 ~0.85 vs test ~0.4-0.5),
-so intervals built from them are overconfident for new studies. Group-aware calibration restores coverage at roughly
-twice the width; for oxygen the honest 90 % interval is a few hundred umol/kg, comparable to the whole measured
-range. Interval width is a second ranking of feature sets next to R2.
+Random-CV errors are far too small because samples within one study are near duplicates (CV R2 ~0.85 vs test ~0.4-0.5), so intervals built
+from them are overconfident for new studies. Group-aware calibration restores coverage at roughly twice the width; for oxygen the honest
+90 % interval is a few hundred umol/kg, comparable to the whole measured range. Interval width is a second ranking of feature sets.
+
+**Reading the `conformal_bins` figure** (top model per target). Top row: the 90 % error quantile of each bin of the predicted value
+against the pooled quantile. For pH the error clearly depends on the prediction (half-width 0.9 for predictions of 7.6-7.9, 2.0 for 5.3-6.9);
+for oxygen the pattern is irregular (118-212 umol/kg). Bottom row: coverage per bin for a held-out bioproject with the pooled interval and
+with the bin's interval. Overall coverage is about the same (pH 0.89 binned vs 0.90 pooled; oxygen 0.86 vs 0.87): binning moves width to
+where it is needed (the pooled interval under-covers the 5.3-6.9 pH bin at 0.81 and over-covers 7.6-8.7 at 0.96-0.98) without changing the
+average. With ~230-270 errors per bin from a few hundred bioprojects, bin quantiles are noisy.
+
+**Prediction intervals for unlabelled samples** (`results/applicability/<target>.csv`): `pred` is the refitted model's prediction,
+`halfwidth_pred` the half-width of its predicted-value bin (pooled fallback), `pred_lower`/`pred_upper` the interval, clipped to physical
+limits (`applicability.physical_bounds`). `halfwidth_dist` (half-width of its distance bin) is reported alongside, with `p_good` and the class.
+
+**Caveats.** Coverage is marginal (an average over samples, or over the bin) and holds only in expectation. LOGO calibration treats
+bioprojects as the unit of shift; other shifts (depth, season) are not covered.
 
 ### Reading list: conformal prediction
 

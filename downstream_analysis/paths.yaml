@@ -13,6 +13,7 @@ downstream_analysis:
       inventory_csv: "results/tables/inventory.csv"
       test_metrics_csv: "results/tables/test_metrics.csv"
       conformal_csv: "results/tables/conformal_coverage.csv"
+      conformal_bins_csv: "results/tables/conformal_bins.csv"
       ogt_baselines_csv: "results/tables/ogt_baselines.csv"
       applicability_dir: "results/applicability"
       baselines_csv: "results/tables/baselines.csv"

@@ -138,7 +138,7 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement", "applicability_summary"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -211,6 +211,8 @@ def ad_input(kind):
             return mt_path(MT_PATHS["final"]["test_results"]).format(**k)
         if kind == "logo":
             return mt_path(MT_PATHS["logo"]["predictions"]).format(group_factor=CFG_CONFORMAL["headline_factor"], **k)
+        if kind == "predictions":
+            return PRED_PATTERN.format(**k)
     return _f
 
 
@@ -423,11 +425,12 @@ rule conformal_coverage:
         metadata         = UP_METADATA,
         inventory        = OUT["inventory_csv"],
     output:
-        coverage = OUT["conformal_csv"]
+        coverage = OUT["conformal_csv"],
+        bins     = OUT["conformal_bins_csv"],
     params:
         logfile = "logs/conformal_coverage.log",
         combos = COMBOS, logo_combos = LOGO_COMBOS, group_factors = GROUP_FACTORS,
-        levels = CFG_CONFORMAL["levels"], taxonomic = TAXONOMIC_TYPES,
+        levels = CFG_CONFORMAL["levels"], taxonomic = TAXONOMIC_TYPES, bins = CFG_CONFORMAL["bins"],
     threads: 1
     retries: rule_resources("collect_logo_metrics")["retries"]
     resources:
@@ -681,6 +684,7 @@ rule applicability_domain:
         features  = ad_input("features"),
         test_pred = ad_input("test_pred"),
         logo      = ad_input("logo"),
+        predictions = ad_input("predictions"),
         metadata  = UP_METADATA,
     output:
         scores      = OUT["applicability_dir"] + "/{target}.csv",
@@ -761,6 +765,28 @@ rule fig_conformal:
         env("plots")
     script:
         "scripts/fig_conformal.py"
+
+
+# binned (Mondrian) conformal intervals of the top model per target (needs select_models for the top model)
+rule fig_conformal_bins:
+    input:
+        bins       = OUT["conformal_bins_csv"],
+        top_models = OUT["top_models_csv"],
+    output:
+        fig_out("conformal_bins")
+    params:
+        logfile = "logs/fig_conformal_bins/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TARGETS,
+        level = CFG_CONFORMAL["headline_level"], factor = CFG_CONFORMAL["headline_factor"],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_conformal_bins.py"
 
 
 rule fig_logo_by_factor:

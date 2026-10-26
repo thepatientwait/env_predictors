@@ -14,7 +14,9 @@ unlabelled sample, all in the full-dimensional (95 % variance) standardised feat
 Calibration uses the leave-one-bioproject-out (LOGO) predictions of the same model: the absolute error of every
 labelled sample is related to its knn_rel score by
   * isotonic regression  ->  P(error <= tolerance | score)   ('p_good')  and expected |error|
-  * score-bin (Mondrian) conformal quantiles -> a 90 % interval half-width that GROWS with the score
+  * score-bin (Mondrian) conformal quantiles -> a 90 % interval half-width that GROWS with the score (`halfwidth_dist`)
+  * bins of the PREDICTED value (Mondrian, pooled fallback for thin bins) -> `halfwidth_pred`, the half-width of the interval
+    `pred_lower`..`pred_upper` reported for every sample
 Each unlabelled sample is then classed confident / borderline / low confidence / out of domain.
 """
 import os
@@ -31,7 +33,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from scipy.stats import spearmanr
 
-from common.conformal import conformal_quantile
+from common.conformal import bin_index, binned_quantiles, conformal_quantile, quantile_bin_edges
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -130,10 +132,10 @@ def main():
 
     # ---- calibration against leave-one-bioproject-out errors ------------------------------------------
     logo = pl.read_csv(snakemake.input["logo"]).drop_nulls(["real", "pred"]).select(
-        "acc", (pl.col("real") - pl.col("pred")).abs().alias("err"))
+        "acc", (pl.col("real") - pl.col("pred")).abs().alias("err"), pl.col("pred").alias("logo_pred"))
     cal = (pl.DataFrame({"acc": lab["acc"], "knn_rel": knn_L, "adv_prob": adv_L})
            .join(logo, on="acc", how="inner").drop_nulls())
-    s, err = cal["knn_rel"].to_numpy(), cal["err"].to_numpy()
+    s, err, logo_pred = cal["knn_rel"].to_numpy(), cal["err"].to_numpy(), cal["logo_pred"].to_numpy()
     iso_good = IsotonicRegression(increasing=False, out_of_bounds="clip").fit(s, (err <= TOL).astype(float))
     iso_err = IsotonicRegression(increasing=True, out_of_bounds="clip").fit(s, err)
     edges = np.unique(np.quantile(s, np.linspace(0, 1, int(CFG["bins"]) + 1)))
@@ -142,6 +144,10 @@ def main():
         return np.clip(np.searchsorted(edges, x, side="right") - 1, 0, len(edges) - 2)
     q_bin = np.array([conformal_quantile(err[bin_of(s) == b], 1 - LEVEL) for b in range(len(edges) - 1)])
     q_bin = np.maximum.accumulate(q_bin)          # intervals must not shrink as the score grows
+    # second, complementary lookup: binned (Mondrian) conformal on the PREDICTED value. A bin with < 20 calibration errors falls
+    # back to the pooled quantile; predictions outside the calibrated range use the outermost bin.
+    pred_edges = quantile_bin_edges(logo_pred, int(CFG["pred_bins"]))
+    q_pred, q_pooled = binned_quantiles(err, bin_index(logo_pred, pred_edges), len(pred_edges) - 1, 1 - LEVEL)
     rho = spearmanr(s, err)[0]
     rho_adv = spearmanr(cal["adv_prob"], err)[0]
     test_mask = (lab["split"] == "test").to_numpy()
@@ -160,9 +166,22 @@ def main():
         p = iso_good.predict(knn)
         return pl.DataFrame({
             "acc": accs, "labelled": labelled, "knn_rel": knn, "adv_prob": adv, "rf_support": rfs,
-            "p_good": p, "expected_abs_error": iso_err.predict(knn), "interval_halfwidth": q_bin[bin_of(knn)],
+            "p_good": p, "expected_abs_error": iso_err.predict(knn), "halfwidth_dist": q_bin[bin_of(knn)],
             "domain_class": classify(knn, p), "pc1": Z[:, 0], "pc2": Z[:, 1]})
     out = pl.concat([table(lab["acc"], knn_L, adv_L, rfs_L, ZL, True), table(unl["acc"], knn_U, adv_U, rfs_U, ZU, False)])
+    # prediction and interval: unlabelled samples use the refitted model's prediction, labelled ones their leave-one-bioproject-out
+    # prediction. halfwidth_pred (bin of the predicted value, pooled fallback) is the interval used; halfwidth_dist is reported too.
+    preds = pl.concat([
+        pl.read_csv(snakemake.input["predictions"]).filter(pl.col("real_or_pred") == "pred").select("acc", pl.col("value").alias("pred")),
+        logo.select("acc", pl.col("logo_pred").alias("pred")),
+    ]).unique("acc", keep="first")
+    out = out.join(preds, on="acc", how="left").with_columns(
+        pl.col("pred").map_batches(lambda c: pl.Series(q_pred[bin_index(c.fill_null(np.nanmedian(logo_pred)).to_numpy(), pred_edges)]),
+                                   return_dtype=pl.Float64).alias("halfwidth_pred"))
+    # intervals are cut at the physical limits of the quantity (e.g. oxygen cannot be negative); a null limit = unbounded
+    lo_b, hi_b = (CFG["physical_bounds"].get(TARGET) or [None, None])
+    out = out.with_columns((pl.col("pred") - pl.col("halfwidth_pred")).clip(lower_bound=lo_b).alias("pred_lower"),
+                           (pl.col("pred") + pl.col("halfwidth_pred")).clip(upper_bound=hi_b).alias("pred_upper"))
     out = out.join(meta.select("acc", "domain", "latitude", "longitude"), on="acc", how="left")
     out = out.join(lab.select("acc", pl.col("target").alias("label")), on="acc", how="left")
     os.makedirs(os.path.dirname(snakemake.output["scores"]), exist_ok=True)
@@ -175,7 +194,7 @@ def main():
     bins = bins.with_columns(pl.lit(TARGET).alias("target"), pl.lit(TOL).alias("tolerance"), pl.lit(ood_thr).alias("ood_threshold"),
                              pl.lit(rho).alias("spearman_knn"), pl.lit(rho_adv).alias("spearman_adv"),
                              pl.lit(float(rho_rf)).alias("spearman_rf_test"), pl.lit(auc).alias("adv_auc"),
-                             pl.lit(int(pca.n_components_)).alias("n_components"))
+                             pl.lit(int(pca.n_components_)).alias("n_components"), pl.lit(float(q_pooled)).alias("q_pooled"))
     bins.write_csv(snakemake.output["calibration"])
     cal.write_csv(snakemake.output["calibration"].replace(".csv", "_points.csv"))
     summ = out.filter(~pl.col("labelled")).group_by("domain_class").len().sort("len", descending=True)
