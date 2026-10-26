@@ -244,7 +244,7 @@ without a value are unsupported. For oxygen and `organism`, 23,462 of 66,992 unl
 43,666 of 70,643, 21,952 have no biome; switch with `support_filter: {oxy: biome}`). All samples are still predicted and carry `supported` in
 the prediction file; the prediction figures and tables (`common.loaders.load_top_predictions`) drop unsupported ones, while the applicability
 analysis reports both groups: "All" is then the **negative control** (the unfiltered analysis) next to "Supported" and "Unsupported" rows.
-The filter does not change what is trained on. For oxygen, supported samples are mostly classed confident or borderline (56 %), unsupported
+The filter does not change what is trained on. For oxygen, supported samples are classed confident or borderline in 55 % of cases, unsupported
 ones almost all low (90 %), which is the filter doing what the distance score already suggests.
 
 ### Distance and conformal intervals (`distance_conformal`, figure `distance_conformal`)
