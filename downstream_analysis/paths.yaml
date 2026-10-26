@@ -18,6 +18,7 @@ downstream_analysis:
       applicability_dir: "results/applicability"
       ensemble_dir: "results/ensemble"
       group_models_dir: "results/group_models"
+      tail_models_dir: "results/tail_models"
       baselines_csv: "results/tables/baselines.csv"
       ogt_conformal_csv: "results/tables/ogt_conformal.csv"
       traits_csv: "results/tables/trait_correlations.csv"

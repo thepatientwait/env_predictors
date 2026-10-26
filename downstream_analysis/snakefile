@@ -47,6 +47,8 @@ CFG_NICHE = DS_CFG["niche"]
 CFG_AD = DS_CFG["applicability"]
 CFG_ENS = DS_CFG["ensemble"]
 CFG_GM = DS_CFG["group_models"]
+CFG_TAIL = DS_CFG["tail_models"]
+TAIL_TARGETS = [t for t in CFG_TAIL["targets"] if t in TARGETS]
 NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
 OGT_ON = bool(CFG_WORKFLOW.get("ogt", False))
 OGT_SETS = list(MT_CFG["ogt"]["feature_sets"])
@@ -140,7 +142,7 @@ if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal", "ensemble", "group_models"]
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal", "ensemble", "ensemble_predictions", "feature_ensemble", "group_models"] + (["tail_models"] if TAIL_TARGETS else [])
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement", "applicability_summary"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -209,6 +211,8 @@ def ens_input(kind):
         ms = ensemble_members(wildcards.target)
         if kind == "test_results":
             return [mt_path(MT_PATHS["final"]["test_results"]).format(**m) for m in ms]
+        if kind in ("train", "test"):
+            return [mt_path(MT_PATHS["selected_features"][kind]).format(**m) for m in ms]
         return [mt_path(MT_PATHS["logo"]["predictions"]).format(group_factor=CFG_CONFORMAL["headline_factor"], **m) for m in ms]
     return _f
 
@@ -752,6 +756,59 @@ rule ensemble_eval:
         "scripts/ensemble_eval.py"
 
 
+# tail-aware training variants (weights, label-distribution smoothing, two-stage, boosting) in leave-one-bioproject-out
+rule tail_models:
+    input:
+        model    = ad_input("model"),
+        train    = ad_input("train"),
+        metadata = UP_METADATA,
+    output:
+        predictions = OUT["tail_models_dir"] + "/{target}_predictions.csv",
+        metrics     = OUT["tail_models_dir"] + "/{target}_metrics.csv",
+        deltas      = OUT["tail_models_dir"] + "/{target}_deltas.csv",
+    params:
+        logfile = "logs/tail_models/{target}.log",
+        cfg = CFG_TAIL,
+    wildcard_constraints:
+        target = "|".join(sorted(set(TARGETS) & set(CFG_TAIL["targets"]))) or "none"
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 4, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/tail_models.py"
+
+
+# feature-level ensembles: top-k features of every feature set concatenated into one model
+rule feature_ensemble:
+    input:
+        model         = ad_input("model"),
+        best_strategy = OUT["best_strategy_csv"],
+        trains        = ens_input("train"),
+        tests         = ens_input("test"),
+        metadata      = UP_METADATA,
+    output:
+        metrics = OUT["ensemble_dir"] + "/{target}_feature_metrics.csv",
+        deltas  = OUT["ensemble_dir"] + "/{target}_feature_deltas.csv",
+    params:
+        logfile = "logs/feature_ensemble/{target}.log",
+        cfg = CFG_ENS,
+    wildcard_constraints:
+        target = "|".join(TARGETS)
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 4, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("predict")
+    script:
+        "scripts/feature_ensemble.py"
+
+
 # group-specific (domain / biome / organism) models versus the general model, incl. feed-forward of the general prediction
 rule group_models:
     input:
@@ -863,6 +920,67 @@ rule fig_group_models:
         env("plots")
     script:
         "scripts/fig_group_models.py"
+
+
+rule fig_ensemble_predictions:
+    input:
+        predictions = expand(OUT["ensemble_dir"] + "/{target}_test_predictions.csv", target=TARGETS),
+        metrics     = expand(OUT["ensemble_dir"] + "/{target}_metrics.csv", target=TARGETS),
+    output:
+        fig_out("ensemble_predictions")
+    params:
+        logfile = "logs/fig_ensemble_predictions/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_ensemble_predictions.py"
+
+
+rule fig_feature_ensemble:
+    input:
+        metrics = expand(OUT["ensemble_dir"] + "/{target}_feature_metrics.csv", target=TARGETS),
+        deltas  = expand(OUT["ensemble_dir"] + "/{target}_feature_deltas.csv", target=TARGETS),
+    output:
+        fig_out("feature_ensemble")
+    params:
+        logfile = "logs/fig_feature_ensemble/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_feature_ensemble.py"
+
+
+rule fig_tail_models:
+    input:
+        predictions = expand(OUT["tail_models_dir"] + "/{target}_predictions.csv", target=TAIL_TARGETS),
+        metrics     = expand(OUT["tail_models_dir"] + "/{target}_metrics.csv", target=TAIL_TARGETS),
+        deltas      = expand(OUT["tail_models_dir"] + "/{target}_deltas.csv", target=TAIL_TARGETS),
+    output:
+        fig_out("tail_models")
+    params:
+        logfile = "logs/fig_tail_models/{style}~{ext}.log",
+        style = style_file, vis = vis_params, targets = TAIL_TARGETS, tail_threshold = CFG_TAIL["tail_threshold"][TAIL_TARGETS[0]],
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_tail_models.py"
 
 
 rule fig_applicability:

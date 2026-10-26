@@ -96,6 +96,11 @@ downstream_analysis:
   # prediction-level ensembles (scripts/ensemble_eval.py) of the best model of each feature type / model type
   ensemble:
     strategies: [mean, median, invmse, greedy, stack, stack_domain]
+    # feature-level ensembles (scripts/feature_ensemble.py): top-k features per set concatenated
+    feature_ks: [10, 25, 50, 100]
+    max_all_features: 6000       # also try 'all selected features of all sets' when the total is at most this
+    cv_folds: 5
+    max_trees: 150
     greedy_rounds: 25
     min_domain_n: 100            # stack_domain: a domain with fewer calibration samples uses the global stack
     n_bootstrap: 1000
@@ -110,6 +115,17 @@ downstream_analysis:
     min_group_bioprojects: 4     # ... from at least this many bioprojects (each is held out in turn)
     shrink_k: 100                # shrink variant: w = n_group / (n_group + k)
     max_trees: 150               # cap on n_estimators of the refitted models (many fits)
+    n_bootstrap: 1000
+    seed: 42
+    strata: {ph: [], oxy: [25, 100], temp: []}
+
+  # tail-aware training (scripts/tail_models.py); only targets listed here
+  tail_models:
+    targets: [oxy]
+    tail_threshold: {oxy: 50}      # label values below this are 'the tail' for the two-stage model (oxygen: umol/kg)
+    gammas: [0.5, 1.0]             # strength of the inverse-density weights
+    max_weight: 20                 # cap on a sample weight relative to the median weight
+    max_trees: 100
     n_bootstrap: 1000
     seed: 42
     strata: {ph: [], oxy: [25, 100], temp: []}
