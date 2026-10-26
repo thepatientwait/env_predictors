@@ -157,6 +157,21 @@ so intervals built from them are overconfident for new studies. Group-aware cali
 twice the width; for oxygen the honest 90 % interval is a few hundred umol/kg, comparable to the whole measured
 range. Interval width is a second ranking of feature sets next to R2.
 
+### Reading list: conformal prediction
+
+* Angelopoulos & Bates, *A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification*
+  (arXiv:2107.07511, https://arxiv.org/abs/2107.07511). Start here: a self-contained, example-driven introduction with Python code,
+  including the split-conformal recipe used here, group/conditional coverage and distribution shift.
+* Shafer & Vovk, *A Tutorial on Conformal Prediction*, Journal of Machine Learning Research 9 (2008), 371-421. The classic short
+  introduction by the originators of the method.
+* Tibshirani, Barber, Candes & Ramdas, *Conformal Prediction Under Covariate Shift*, NeurIPS 2019 (arXiv:1904.06019). Weighted
+  conformal prediction when new samples come from a different feature distribution (relevant to the unlabelled samples).
+* Barber, Candes, Ramdas & Tibshirani, *Conformal Prediction Beyond Exchangeability*, Annals of Statistics 51 (2023)
+  (arXiv:2202.13415). What can still be guaranteed when the exchangeability assumption fails.
+* Roberts et al., *Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure*,
+  Ecography 40 (2017). Why random cross-validation overstates accuracy for grouped environmental data (the motivation for
+  leave-one-bioproject-out calibration).
+
 ## 6. Applicability domain: which unlabelled samples can be predicted well?
 
 `applicability_domain` (one job per target, using that target's top model). The aim is to answer, per unlabelled
@@ -181,7 +196,7 @@ sample, "how much should I trust this prediction?" without squeezing the data in
      percentile of labelled scores).
 6. **Outputs.** `results/applicability/<target>.csv` (scores, `p_good`, expected error, half-width, class, PC1/2),
    `<target>_calibration.csv`, the figure `applicability` (PCA with the unlabelled cloud behind the labelled samples,
-   error vs score, score distributions, map of classes) and the table `applicability_summary`.
+   error vs score, score distributions, stacked bars of the class shares overall and by domain) and the table `applicability_summary`.
 
 Reading the result: the kNN score tracks leave-one-bioproject-out error for oxygen (Spearman ~0.57), so confidence
 there is informative, and most unlabelled samples (73 %, 84 % of terrestrial ones) are low confidence. For pH the

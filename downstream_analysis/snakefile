@@ -706,7 +706,6 @@ rule fig_applicability:
         scores      = expand(OUT["applicability_dir"] + "/{target}.csv", target=TARGETS),
         calibration = expand(OUT["applicability_dir"] + "/{target}_calibration.csv", target=TARGETS),
         points      = expand(OUT["applicability_dir"] + "/{target}_calibration_points.csv", target=TARGETS),
-        land        = "assets/natural_earth/ne_110m_land.shp",
         top_models  = OUT["top_models_csv"],
     output:
         fig_out("applicability")
