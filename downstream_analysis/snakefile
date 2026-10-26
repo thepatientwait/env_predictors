@@ -48,7 +48,6 @@ CFG_AD = DS_CFG["applicability"]
 CFG_ENS = DS_CFG["ensemble"]
 CFG_GM = DS_CFG["group_models"]
 CFG_TAIL = DS_CFG["tail_models"]
-TAIL_TARGETS = [t for t in CFG_TAIL["targets"] if t in TARGETS]
 NICHE_ON = bool(CFG_WORKFLOW.get("niche", False))
 OGT_ON = bool(CFG_WORKFLOW.get("ogt", False))
 OGT_SETS = list(MT_CFG["ogt"]["feature_sets"])
@@ -78,6 +77,7 @@ def _inherit(key):
 
 TEST_SUBSET = get_test_subset(config)     # the same shared switch as model_training: --config test_subset=true
 TARGETS = list(TEST_SUBSET["targets"] if TEST_SUBSET else _inherit("targets"))
+TAIL_TARGETS = [t for t in CFG_TAIL["targets"] if t in TARGETS]
 GROUP_FACTORS = _inherit("group_factors")
 MODELS = CFG_WORKFLOW["models"]
 TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
