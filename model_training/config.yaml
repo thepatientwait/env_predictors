@@ -101,16 +101,16 @@ model_training:
       threads: 10
       retries: 3
     visualisation:
-      mem_mb: 1000
+      mem_mb: 2000
       retries: 3
     pca_plot:
       mem_mb: 4000
       retries: 3
     visualisation_logo:
-      mem_mb: 1000
+      mem_mb: 2000
       retries: 3
     visualisation_logi:
-      mem_mb: 1000
+      mem_mb: 2000
       retries: 3
     importances:
       mem_mb: 1000
