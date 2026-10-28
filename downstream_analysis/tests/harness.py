@@ -49,6 +49,6 @@ def run_script(name, input=None, output=None, params=None, wildcards=None, threa
     sys.path.insert(0, SCRIPTS)
     sys.modules["__main__"].snakemake = sm
     try:
-        return runpy.run_path(os.path.join(SCRIPTS, name), init_globals={"snakemake": sm}, run_name="__script__")
+        return runpy.run_path(os.path.join(SCRIPTS, name), init_globals={"snakemake": sm}, run_name="__main__")
     finally:
         sys.path.remove(SCRIPTS)

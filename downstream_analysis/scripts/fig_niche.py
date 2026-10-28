@@ -1,4 +1,9 @@
-"""Realised (where species are found) vs fundamental (genome-based growth temperature) niche."""
+"""Realised (where species are found) vs fundamental (genome-based growth temperature) niche.
+
+A, B  realised median vs optimum, species with a measured optimum (calibration set) and with a genome-predicted optimum
+C     offset (realised median - optimum) of both groups, with the single-offset calibration band
+D     share of supported species per phylum that are called colder / warmer than expected (calibrated rule)
+"""
 import os
 
 import matplotlib.pyplot as plt
@@ -29,10 +34,11 @@ def hexpanel(ax, df, title):
 
 def main():
     apply_style(STYLE)
-    niche = pl.read_csv(snakemake.input["niche"]).filter(pl.col("supported"))
-    cal = niche.filter(pl.col("ogt_measured").is_not_null())
-    pred = niche.filter(pl.col("ogt_measured").is_null())
-    med, sd = float(niche["calibration_median"][0]), float(niche["calibration_sd"][0])
+    niche = pl.read_csv(snakemake.input["calls"], infer_schema_length=10000)       # supported species only
+    fit = pl.read_csv(snakemake.input["fit"]).row(0, named=True)
+    cal = niche.filter(pl.col("ogt_is_measured"))
+    pred = niche.filter(~pl.col("ogt_is_measured"))
+    med, sd = float(fit["global_median_offset"]), float(fit["global_robust_sd"])
 
     fig, axes = plt.subplots(2, 2, figsize=(fig_width(VIS), fig_height(VIS, 6.0)), squeeze=False)
     hb = hexpanel(axes[0, 0], cal, "Measured optimum")
@@ -50,12 +56,11 @@ def main():
     ax.legend(fontsize=S(6), loc="upper left")
 
     ax = axes[1, 1]
-    top = niche.group_by("phylum").len().sort("len", descending=True).head(12)["phylum"].to_list()
+    top = niche.group_by("phylum").len().filter(pl.col("len") >= 30).sort("len", descending=True).head(12)["phylum"].to_list()
     rows = []
     for ph in top:
         sub = niche.filter(pl.col("phylum") == ph)
-        rows.append((ph, sub.filter(pl.col("disagrees") & (pl.col("z_offset") < 0)).height / sub.height,
-                     sub.filter(pl.col("disagrees") & (pl.col("z_offset") > 0)).height / sub.height))
+        rows.append((ph, (sub["direction"] == "colder").sum() / sub.height, (sub["direction"] == "warmer").sum() / sub.height))
     rows.sort(key=lambda r: r[1] + r[2])
     y = np.arange(len(rows))
     ax.barh(y, [r[1] for r in rows], color=tc("#0072B2"), label="Found colder than expected")
@@ -65,7 +70,7 @@ def main():
     ax.legend(fontsize=S(6), loc="lower right")
     panel_labels(axes)
     save_figure(fig, OUTPUTS, VIS["dpi"])
-    logger.info(f"calibration offset {med:.2f} +- {sd:.2f}; {cal.height} calibration and {pred.height} predicted species")
+    logger.info(f"single-offset calibration {med:.2f} +- {sd:.2f}; {cal.height} calibration and {pred.height} predicted species")
 
 
 if __name__ == "__main__":

@@ -93,6 +93,11 @@ def niche_out(name):
 
 NICHE_CSV = niche_out("species_niche.csv")
 NICHE_FIG_CSV = f"{NICHE_DIR}/{NICHE_FIG_VAR}/species_niche.csv"
+
+
+def niche_fig(name):
+    """File of the figure variable's niche results (used by the niche_* figure and table rules)."""
+    return f"{NICHE_DIR}/{NICHE_FIG_VAR}/{name}"
 GROUP_FACTORS = _inherit("group_factors")
 MODELS = CFG_WORKFLOW["models"]
 TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
@@ -146,13 +151,13 @@ wildcard_constraints:
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor", "conformal", "validation_ladder", "traits"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
-EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements"]   # written by their own rules, not publication_tables
+EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements", "niche_calibration"]   # written by their own rules, not publication_tables
 if OGT_ON:
     FIGURES += ["ogt", "ogt_detail"]
     PUB_TABLES += ["ogt_performance"]
-if NICHE_ON:
-    FIGURES.append("niche")
-    PUB_TABLES.append("niche_disagreements")
+if NICHE_ON and NICHE_FIG_VAR in NICHE_FUND_VARS:
+    FIGURES += ["niche", "niche_calibration"]
+    PUB_TABLES += ["niche_disagreements", "niche_calibration"]
 if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
@@ -1640,9 +1645,38 @@ rule loso_niche:
         "scripts/loso_niche.py"
 
 
+# calibrated comparison with the genome-based niche (variables with `fundamental: true`)
+rule niche_calibration:
+    input:
+        niche     = NICHE_CSV,
+        intervals = niche_out("intervals.csv"),
+    output:
+        calls          = niche_out("calls.csv"),
+        models         = niche_out("calibration_models.csv"),
+        fit            = niche_out("calibration_fit.csv"),
+        phylum_offsets = niche_out("offsets_phylum.csv"),
+        points         = niche_out("calibration_points.csv"),
+        comparison     = niche_out("call_comparison.csv"),
+    params:
+        logfile = "logs/niche_calibration/{variable}.log",
+        cfg = CFG_NICHE,
+    wildcard_constraints:
+        variable = "|".join(NICHE_FUND_VARS) or "none"
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_calibration.py"
+
+
 rule fig_niche:
     input:
-        niche = NICHE_FIG_CSV
+        calls = niche_fig("calls.csv"),
+        fit   = niche_fig("calibration_fit.csv"),
     output:
         fig_out("niche")
     params:
@@ -1659,9 +1693,32 @@ rule fig_niche:
         "scripts/fig_niche.py"
 
 
+rule fig_niche_calibration:
+    input:
+        models         = niche_fig("calibration_models.csv"),
+        fit            = niche_fig("calibration_fit.csv"),
+        phylum_offsets = niche_fig("offsets_phylum.csv"),
+        points         = niche_fig("calibration_points.csv"),
+        comparison     = niche_fig("call_comparison.csv"),
+    output:
+        fig_out("niche_calibration")
+    params:
+        logfile = "logs/fig_niche_calibration/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_calibration.py"
+
+
 rule table_niche:
     input:
-        niche = NICHE_FIG_CSV
+        calls = niche_fig("calls.csv"),
     output:
         table_files("niche_disagreements")
     params:
@@ -1676,6 +1733,27 @@ rule table_niche:
         env("tables")
     script:
         "scripts/table_niche.py"
+
+
+rule table_niche_calibration:
+    input:
+        models     = niche_fig("calibration_models.csv"),
+        fit        = niche_fig("calibration_fit.csv"),
+        comparison = niche_fig("call_comparison.csv"),
+    output:
+        table_files("niche_calibration")
+    params:
+        logfile = "logs/table_niche_calibration.log",
+        stem = f"{PUB_TABLE_DIR}/niche_calibration", cfg = CFG_NICHE,
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_niche_calibration.py"
 
 
 # publication tables (CSV + LaTeX booktabs)
