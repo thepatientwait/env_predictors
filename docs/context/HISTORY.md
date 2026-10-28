@@ -2,6 +2,15 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-10-28 (niche expansion)
+- Realised temperature niche rebuilt as a per-variable pipeline (`results/niche/<variable>/`): fdd651e shared numerics `scripts/common/niche.py` (+ tests);
+  316f7a5 `niche_samples` / `realised_niche` / `niche_uncertainty`; 85d0d91 `niche_calibration` (global / phylum / linear / linear+phylum offsets by family-grouped CV,
+  BH-controlled calls vs the original rule); 1e9a2ab `niche_validation`, `niche_enrichment`, breadth, range models with breadth, figures `niche_filtering|uncertainty|reliability|breadth|enrichment|range_models|calibration`,
+  tables `niche_variants|enrichment|calibration`. Strongest sample model is primary, genus-abundance model is the circularity comparison; strict and soft
+  domain filters both kept.
+- Tested only through `tests/smoke_niche.py` (stand-in best model + random domain classes) and snakemake dry runs; first real run is the user's.
+  Observed on stand-in data: bootstrap SEs too small by ~1.3-1.5x in the half-sample check; offset-model gain over a single offset small (~2 % CV MAE).
+
 ## 2026-10-28
 - Rebuilt the consolidated TODO from the opencode DB (`~/.local/share/opencode/opencode.db`, tables `todo`, `part` with
   `todowrite` calls); created `AGENTS.md` and `docs/context/*` so sessions share context.

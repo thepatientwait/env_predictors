@@ -371,21 +371,68 @@ hypoxic habitat (depth, habitat metadata) fed into the model. The earlier group-
 * **Habitat covariates for the oxygen tail** (depth, ecosystem/ENVO terms) as extra model inputs, tested in the harness against the tail strata.
 * Group-model comparison on more groups once more organisms/biomes have >= 4 labelled bioprojects.
 
-## 8. Niche analysis (temperature)
+## 8. Realised niche analysis (temperature; any sample-level variable)
 
-* **Fundamental niche proxy**: predicted Tmin/Topt/Tmax per genome (section 3), measured values where they exist.
-* **Realised niche**: abundance-weighted distribution of the (predicted or measured) temperature of the samples a
-  species occurs in. Sample temperatures come from `results/predictions/rank_relabund/genus~temp~rf.csv`
-  (taxonomic random forest; chosen because it uses no genome features and so is not circular with the genome-based
-  range). `genome_spot ... temp` is the independent alternative.
-* **Disagreement** is judged against species whose optimum was *measured*: their offset (realised median minus
-  optimum, about -7 C: species are usually found colder than their lab optimum) is the baseline, and a species
-  disagrees only if it leaves that baseline by more than the combined spread and genome-model error under both
-  sample models and a study-balanced estimate.
-* **Leave-one-species-out** (`loso_niche`): remove each species from its own samples (genus feature minus its
-  abundance), re-predict with the same fitted model, and see how far its niche moves (median 0.01 C).
-* **Caveat**: some predicted samples sit at exactly one value (65.9 C): samples where no selected genus is present.
-  The applicability-domain score flags those and they should be excluded from niche estimates.
+Per variable (`niche.variables`, results in `results/niche/<variable>/`). Temperature is on; oxygen and pH can be added with
+`fundamental: false` (everything except the genome-based comparison, calibration and enrichment then runs unchanged).
+
+**Sample table (`niche_samples`)**. Each sample carries the value of two sample models: `best` = the strongest model of the target
+(`select_models`; its applicability analysis supplies the domain class and prediction half-width) and `tax` = the genus-abundance forest,
+which uses no genome features. Two quality problems are handled explicitly:
+* *degenerate predictions*: a forest gives the same value to every sample with identical inputs (for the genus model, every sample in which none of
+  its selected genera occurs: 65.9 degC in ~2,800 samples). A prediction shared by >= `degenerate_min_samples` (20) samples carries no
+  sample-specific information and puts a spike into the niche of every species found there. Measured labels are never flagged.
+* *domain*: predictions outside the applicability domain (section 6) are less reliable.
+
+**Variants** = `<best|tax>_<none|artefact|strict|soft>`: `none` all supported samples; `artefact` drops degenerate predictions; `strict` also keeps only
+measured labels and predictions of the `strict_classes` (confident, borderline); `soft` drops degenerate predictions and down-weights the rest by
+min(1, (hw_ref / hw)^2) (hw = distance-based half-width, hw_ref = median of the confident class) instead of discarding samples. A `measured` niche
+from measured labels only is the independent reference. `niche.headline` (best_strict) feeds the main columns (`realised_*`), `niche.alternative`
+(tax_strict) the second opinion (`alt_*`). Comparing best vs tax at each filter tests whether circularity between genome-feature predictions and
+genome-based niches matters; comparing filters shows how much out-of-domain predictions move the niches (`niche_validation`: `variant_summary.csv`,
+`variant_agreement.csv`, figure `niche_filtering`). The best-supported variant is the one that agrees most with independent information (measured
+optimum, niche from measured labels).
+
+**Realised niche (`realised_niche`)**: per species (SingleM/Sandpiper string) the abundance-weighted q05/q25/q50/q75/q95, mean and study-balanced mean
+of the sample values (trace occurrences < `min_relabund` ignored). A species is *supported* with >= 20 samples from >= 3 bioprojects. The dominant habitat
+(metagenome type, domain, biome; abundance-weighted) is recorded for the enrichment analysis.
+
+**Uncertainty (`niche_uncertainty`)**: every quantile has a Monte-Carlo bootstrap interval that combines (1) resampling of the studies a species was found in
+(cluster bootstrap over bioprojects) and (2) the error of each predicted sample value, drawn from the leave-one-bioproject-out residuals of the sample model in
+the same bin of the predicted value (measured labels are not perturbed). Outputs: bootstrap mean, SE and 95 % percentile interval for q05..q95, the
+study-balanced mean and the breadth q95 - q05. Prediction errors are drawn independently per sample, so errors that are shared within a study are not
+captured; `uncertainty.se_inflation` scales the SEs if `niche_validation` shows they are too small (see below).
+
+**Fundamental niche and calibrated comparison (temperature; `niche_calibration`)**. Predicted Tmin/Topt/Tmax per genome (section 3, averaged per species
+string; measured values win). Species are usually found colder than their lab optimum (median about -7 to -8 degC), so a species only *disagrees* when it
+leaves the offset expected for its kind. The expected offset is estimated from supported species with a MEASURED optimum with four models, compared by
+family-grouped, repeated cross-validation: a single offset (the original baseline), shrunk phylum offsets (empirical Bayes), a linear function of the optimum
+(Huber), and both. The best by CV mean absolute error is used (`calibration.offset_model: auto`; `calibration_models.csv`, figure `niche_calibration`).
+z = (realised median - optimum - expected offset) / sqrt(tau^2 + SE^2 + rmse_OGT^2 [predicted optima only]), tau = biological spread chosen so the
+cross-validated calibration residuals have unit robust SD. The same is done for the alternative sample model and the study-balanced mean. **Calls**:
+headline z significant after Benjamini-Hochberg control (`fdr` 0.05) and the other two estimates agree in sign with |z| > `z_threshold`; colder / warmer in
+`direction`. The original rule (single offset, no sampling error) is kept as `disagrees_legacy`; `call_comparison.csv` quantifies the change.
+`outside_range` flags species with > 50 % of their abundance outside the genome-based [Tmin - e, Tmax + e].
+
+**Breadth**: realised breadth = q95 - q05 (with bootstrap CI) against the genome-based breadth Tmax - Tmin (figure `niche_breadth`). Breadth is estimated from
+tail quantiles, so it rises with sampling effort and is inflated by prediction error; compare species at similar sample sizes.
+
+**Validation (`niche_validation`)**: *split-half reliability* (bioprojects randomly divided in two halves, Spearman-Brown corrected correlation of the two
+estimates, by statistic and by sample size); *standard-error check* (differences of half-sample medians divided by their combined bootstrap SE should have SD 1;
+an SD > 1 means the SEs are too small; the check uses the study bootstrap only because prediction error cannot be split-half validated); *threshold
+sensitivity* (min samples x min studies: species kept, calibration offset, correlation with measured optima); best-vs-tax agreement by phylum; the share of
+abundance outside the genome range for measured and predicted bounds (`range_coverage.csv`); decomposition of the SE into study sampling and prediction error.
+
+**Enrichment (`niche_enrichment`)**: Fisher exact tests (BH over all tests) of the colder / warmer calls among phyla, classes, dominant metagenome types,
+domains and biomes; rank correlation and AUC of genome traits (GenomeSPOT table: genome size, proteins, pI, GRAVY, Zc, thermostable residues, C content) with z,
+over all species and over species with a measured optimum only.
+
+**Leave-one-species-out (`loso_niche`)**: removes each species from its own samples and re-predicts with the genus model (median niche shift 0.01 degC). The two
+sample models can now be compared directly (above), which makes this check less central.
+
+**Caveats**: realised niches are built from *predicted* sample values (shrunk towards the training mean; a random forest cannot predict outside the measured
+range); the offset is calibrated on species with measured optima, which are not a random sample of species; the OGT model error enters through `rmse_OGT`
+only for predicted optima; the calibration uses the measured optimum while most species have a predicted one (regression dilution is not corrected).
 
 ## 9. Species-level models with KEGG / eggNOG features
 
@@ -398,16 +445,16 @@ They cannot predict all 306k genomes yet because their tables only cover labelle
 
 ## 10. Predicting the realised temperature range from the genome
 
-`realised_range_models` (on demand: `snakemake results/niche/range_models_metrics.csv`, config `niche.range_models`).
+`realised_range_models` (in the default targets; `snakemake results/niche/range_models_metrics.csv` runs it alone, config `niche.range_models`).
 Question: does the genome carry the information that determines where a species is found, or only its lab optimum?
-* **Targets**: realised q05 / q50 / q95 of each well supported species (>= 20 samples, >= 3 bioprojects) from the
-  taxonomic sample-temperature model.
+* **Targets**: realised q05 / q50 / q95 and the breadth q95 - q05 of each well supported species (>= 20 samples, >= 3 bioprojects), headline
+  variant of section 8.
 * **Predictors** (one genome per species string): `genome_spot_nucleotide`, plus KEGG and eggNOG tables for the
   supported species (`niche_annotation_table`; features present in < 1 % of species dropped; an optional
   `annotation_subsets` list restricts them, e.g. to the COG/KO subset selected in the bioRxiv paper).
 * **Validation**: family-grouped 5-fold CV. Reference models: taxonomy-only (nearest rank with training members) and
-  `genome_optimum_only` (linear fit of the realised value on the genome-predicted optimum: how far the fundamental
-  niche alone explains the realised one).
+  `fundamental_niche_only` (linear fit of the realised value on the genome-predicted Topt, Tmin and Tmax: how far the fundamental
+  niche alone explains the realised one). Figure `niche_range_models`; switch off with `niche.range_models.enabled: false`.
 * **Outputs**: `results/niche/range_models_metrics.csv`, `..._cv_predictions.csv`, and
   `predicted_realised_ranges.csv` (every species with a genome: predicted q05/q50/q95, ready to use in other projects).
 * **Interpretation**: if the genome models beat both references, the derived ranges are genomically supported, not

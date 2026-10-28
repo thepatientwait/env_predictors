@@ -23,6 +23,15 @@ Verified facts and lessons. Remove entries when they stop being true.
 - Training with the current `sample` features is provisional: they predate the `sample_wise_features` join fix (782a2f4).
 - Rules in `downstream_analysis` with "missing provenance/metadata" in a dry run are new rules that never ran; expected.
 
+## Niche analysis
+- Results live in `downstream_analysis/results/niche/<variable>/` (since 2026-10-28). Old flat `results/niche/species_niche.csv` / `loso_niche.csv`-era files from 2026-10-22 are obsolete (`loso_niche.csv` stays flat).
+- Envs: `tables` has polars/numpy/scipy only (no sklearn, pandas, statsmodels): use numpy/scipy (`common/niche.py` has BH, EB shrinkage, Huber, grouped folds). `predict` adds sklearn. No network to add packages.
+- Test scripts without snakemake: `tests/harness.py` fakes the `snakemake` object (run_name must be `__main__`); `tests/smoke_niche.py analysis|figures [dir]` runs everything on the real inputs with a stand-in best model. Unit tests: `python tests/test_niche.py` (tables env).
+- Degenerate predictions: identical values for >= 20 samples (genus model: 65.9 degC in ~2,800 samples with none of the selected genera). Detected generically, never for measured labels.
+- `niche_uncertainty` perturbs predicted sample values with leave-one-bioproject-out residuals binned by predicted value; study resampling is a cluster bootstrap. Half-sample check (z_check.csv) can only validate the study part.
+- `snakemake -n` with extra variables: `--configfile ../paths.shared.yaml ../model_training/config.yaml ../model_training/paths.yaml config.yaml paths.yaml extra.yaml` (extra.yaml deep-merges `downstream_analysis.niche.variables`).
+- Domain class and half-width for BOTH sample models come from the best model's applicability analysis (the taxonomic model has none): an approximation, noted in `docs/analysis_steps.md`.
+
 ## Decisions
 - Figures are produced in `print` and duotone styles via the `{style}` wildcard; PNG for duotone.
 - Logging via `params: logfile`, not `log:`.

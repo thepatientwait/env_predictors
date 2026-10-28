@@ -52,6 +52,10 @@ pickles, LOGO predictions); paths in `paths.yaml`.
 - Analyses (script = `scripts/<name>.py`): conformal (`conformal_coverage`, `distance_conformal`), `applicability_domain`,
   `predict_unlabelled`, `baselines`, `ensemble_eval`, `feature_ensemble`, `group_models`, `tail_models`, niche (`realised_niche`,
   `loso_niche`, `realised_range_models`), OGT (`ogt_analysis`), `trait_correlations`; each `fig_*` rule has `fig_<name>.py`.
+- Niche (per variable in `niche.variables`, wildcard `{variable}`, files `results/niche/<variable>/`): `niche_samples` (sample table: best vs taxonomic model values, degenerate/domain flags)
+  -> `realised_niche` (all variants + fundamental niche) -> `niche_uncertainty` (bootstrap) -> `niche_calibration` (temperature only: expected offset, calls) ->
+  `niche_validation` / `niche_enrichment` / `realised_range_models`; shared code `scripts/common/niche.py`; figures `niche*` read `niche.figure_variable`. `niche_pred`/`niche_lobo`
+  input functions resolve the strongest model through `top_row` (select_models checkpoint). Details: `docs/analysis_steps.md` section 8.
 - Figures: `{style}` wildcard (`print`, duotone) x `{ext}` (png/pdf/svg); styles in `styles/`, shared code in `scripts/common/`
   (io, naming, stats, plotting). Outputs under `results/{tables,figures,predictions,ensemble,group_models,tail_models,niche,applicability,manifest}`.
 - `write_manifest.py` records provenance. Optional switches in `config.yaml`: `workflow.gridded|ogt|niche`.

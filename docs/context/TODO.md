@@ -1,6 +1,6 @@
 # TODO (single source of truth; mirror the in-session todo list here)
 
-Last consolidated: 2026-10-28 (merged from 19 todo snapshots of the "env-pred 2.0" session, 2026-10-20..26, plus the
+Last consolidated: 2026-10-28 (niche expansion added the same day) (merged from 19 todo snapshots of the "env-pred 2.0" session, 2026-10-20..26, plus the
 2026-10-27 and 2026-10-28 sessions). Status: `[ ]` open, `[~]` in progress / waiting, `[x]` done recently.
 Owner `USER` = needs network, a decision, or an action outside the sandbox.
 
@@ -8,6 +8,16 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 
 - [~] Visualisation OOM fix: `mem_mb` 2000 committed (d57d1f6). Rerun `serpent --rerun-triggers mtime --keep-going` in
       `model_training/` (add `--config test_subset=true` for the subset); check `~/qsub_logs/<date>/` for remaining `cgroup/OOM`. (USER runs)
+- [~] **Realised niche (temperature) expansion is coded and smoke-tested, not run on real inputs.** USER runs it with snakemake once the temperature
+      models are trained and `select_models` is rerun (the niche reads the strongest temp model and `results/applicability/temp.csv`). Then:
+      (1) check `results/niche/temp/z_check.csv` / figure `niche_uncertainty` panel D: if SD(z) > 1 set `niche.uncertainty.se_inflation`;
+      (2) read `variant_summary.csv` / `niche_filtering`: does best vs tax (circularity) or the strict/soft filter change the niches? pick `headline`;
+      (3) check `call_comparison.csv` and `calibration_models.csv` (which offset model wins, how many calls change);
+      (4) look at `niche_enrichment` and `trait_associations.csv`, drop analyses that turn out unreliable; (5) range models run by default now (heavy, mqsub).
+- [ ] Niche follow-ups: oxygen / pH realised niches (enable `niche.variables.oxy|ph` with `fundamental: false`; sample table, niches, intervals and validation
+      run, but there are no figures for them yet: generalise `fig_niche_filtering|uncertainty|reliability` over variables); oxygen needs the
+      facultative/aerotolerant definition and the Zenodo labels for any fundamental comparison. Prediction errors in the bootstrap are drawn independently per
+      sample (study-shared errors not captured). Regression dilution of the offset model (calibrated on measured optima, applied to predicted ones) is not corrected.
 - [~] Species-feature recompute (`data_wrangling`, output `outputs/features/species_v2/`) was running on 2026-10-27. When done:
       set `species_features.use_version: v1 -> v2` in `data_wrangling/config.yaml`, rerun `sample_wise_features`, then redo
       training and downstream. All current results are provisional (old features, rf only).
@@ -24,7 +34,7 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 - [ ] OGT: rerun figures with KEGG/eggNOG sets, check `ogt_detail` layout fix; `data_wrangling` must produce `ogt_preds.csv`
       for OGT-vs-sample-temperature (no rule, `ogt.py` stale, GTDB vs GlobDB keys, lossy species join); use GlobDB cluster
       dictionaries to recover OGT labels.
-- [ ] Realised-range models: rerun KEGG/eggNOG (were OOM-killed; script now leaner), collect results, make figure.
+- [ ] Realised-range models: now in the default targets (breadth added, figure `niche_range_models`); KEGG/eggNOG were OOM-killed earlier, script is leaner: watch memory.
 - [ ] Oxygen: low-end follow-up (hypoxic-habitat covariate or more low-oxygen studies); paper data from Zenodo (USER, needs
       network; see `docs/analysis_steps.md` section 11), oxygen labels, facultative/aerotolerant definition, oxygen realised ranges.
 - [ ] Conformal extras: locally-weighted intervals (tree spread), covariate-shift-weighted calibration for unlabelled
@@ -45,5 +55,6 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 
 ## Done recently (details in HISTORY.md)
 
+- [x] 2026-10-28 Niche expansion: strongest-vs-taxonomic sample model, degenerate/strict/soft filters, bootstrap intervals, calibrated offset + FDR calls, validation, enrichment, breadth, 7 new figures + 4 tables (commits fdd651e..).
 - [x] 2026-10-28 Dry-run `KeyError: 'temp'` in `fig_importances` (stale `top_models.csv`) fixed, 880ad5c.
 - [x] 2026-10-26 Sample-overlap check, evaluation harness, ensembles, group-specific models, tail-weighted training, binned conformal, support filter.

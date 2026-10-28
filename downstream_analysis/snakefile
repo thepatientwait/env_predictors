@@ -321,8 +321,14 @@ def rule_resources(name):
 # rules #
 #########
 
+# realised-niche results of variables without a genome-based niche (oxygen, pH): niches, intervals and validation
+NICHE_GENERIC_FILES = [f"{NICHE_DIR}/{v}/{f}" for v, spec in NICHE_VARS.items() if not spec.get("fundamental")
+                       for f in ("species_niche.csv", "variants.csv", "intervals.csv", "variant_summary.csv", "reliability.csv", "z_check.csv")]
+
+
 rule all:
     input:
+        NICHE_GENERIC_FILES,
         [f for n in FIGURES for f in fig_files(n)],
         [f for n in PUB_TABLES for f in table_files(n)],
         pred_fig_files,

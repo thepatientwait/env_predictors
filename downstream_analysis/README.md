@@ -97,12 +97,17 @@ covariate-shift-weighted calibration for the unlabelled-sample predictions.
 - **Gridded labels** (`gridded_experiments`, `gridded_agreement`; needs `workflow.gridded: true` and
   `model_training/results/gridded/*`): effect of training on climatology/model labels, and how well those labels
   agree with measurements.
-- **Niche analysis** (`workflow.niche: true`; needs the OGT outputs of `model_training`): `realised_niche` compares where
-  each species is found (abundance-weighted sample temperatures from the taxonomic temperature model, which does not use
-  genome features and is therefore not circular with the genome-based growth range) with its predicted Tmin/Topt/Tmax.
-  Disagreement is judged against species with *measured* optima (calibration offset) plus genome-model error.
-  `loso_niche` removes each species from its own samples and re-predicts; for species in selected genera the median
-  niche shift is ~0.01 degC (90th percentile ~0.2 degC), so the niches are not artefacts of self-prediction.
+- **Niche analysis** (`workflow.niche: true`; temperature also needs the OGT outputs of `model_training`; full description in
+  `docs/analysis_steps.md` section 8). Results are written per variable to `results/niche/<variable>/` (`niche.variables` in `config.yaml`;
+  temperature is the only variable switched on, oxygen and pH can be added with `fundamental: false`).
+  `niche_samples` builds the sample table (strongest model `best` and the genus-abundance model `tax`, degenerate-prediction and
+  applicability-domain flags); `realised_niche` the abundance-weighted niche of every species for every variant (`best|tax` x
+  `none|artefact|strict|soft`) and the genome-based niche; `niche_uncertainty` bootstrap intervals (studies + sample prediction error);
+  `niche_calibration` the cross-validated expected offset and the FDR-controlled disagreement calls; `niche_validation`,
+  `niche_enrichment` and the `realised_range_models` the checks and follow-ups. Figures: `niche`, `niche_calibration`,
+  `niche_filtering`, `niche_uncertainty`, `niche_reliability`, `niche_breadth`, `niche_enrichment`, `niche_range_models`; tables
+  `niche_disagreements`, `niche_calibration`, `niche_variants`, `niche_enrichment`. `loso_niche` removes each species from its own samples
+  and re-predicts (taxonomic model) as a circularity check. Quick test of the scripts without snakemake: `tests/smoke_niche.py`.
 
 ## Caveats for interpreting the prediction figures
 

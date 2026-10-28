@@ -44,6 +44,10 @@ downstream_analysis:
     # disagreement analysis, which only exists for temperature. Oxygen / pH can be added here with `fundamental: false`.
     variables:
       temp: {target: temp, unit: "\u00b0C", fundamental: true}
+      # oxygen / pH: realised niches without a genome-based niche (sample table, niches, variants, intervals, validation; figures to follow).
+      # Uncomment once the oxygen / pH models and their applicability analysis exist:
+      # oxy: {target: oxy, unit: "umol/kg", fundamental: false}
+      # ph:  {target: ph, unit: "pH", fundamental: false}
     figure_variable: temp          # variable shown in the niche_* figures and tables
     # sample-level models. `best` = the strongest model of the target (select_models); the applicability domain and half-widths
     # come from its applicability analysis. `tax` = genus-abundance forest (no genome features): the circularity comparison.
