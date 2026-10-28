@@ -3,6 +3,7 @@
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
 ## 2026-10-28 (niche expansion)
+- First downstream subset run: `fig_hexbin_all_models` failed (IndexError: `panel_labels` ran out of letters at 30 panels once `temp` was included). Fixed: `panel_labels` continues AA, AB...; the hexbin figure labels one letter per row.
 - User reran the subset through model_training; next step is the downstream subset run (`serpent --config test_subset=true`), first real run of the niche pipeline.
 - Realised temperature niche rebuilt as a per-variable pipeline (`results/niche/<variable>/`): fdd651e shared numerics `scripts/common/niche.py` (+ tests);
   316f7a5 `niche_samples` / `realised_niche` / `niche_uncertainty`; 85d0d91 `niche_calibration` (global / phylum / linear / linear+phylum offsets by family-grouped CV,

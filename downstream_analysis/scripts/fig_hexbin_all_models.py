@@ -56,7 +56,7 @@ def main():
                             rotation=90, va="center", ha="center", fontweight="bold", fontsize=S(6.5))
     share_color_limits(collections)
     fig.colorbar(collections[-1], ax=axes, shrink=0.5, pad=0.01, label="Samples per bin")
-    panel_labels(axes)
+    panel_labels(axes[:, 0])      # one letter per row (target x split): 30+ panels would run out of letters
     save_figure(fig, OUTPUTS, VIS["dpi"])
     logger.info(f"saved {OUTPUTS}")
 

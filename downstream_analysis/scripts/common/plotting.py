@@ -68,10 +68,15 @@ def panel_labels(axes, start="A", **kwargs):
     """Bold lowercase-free panel letters in the top-left corner of each axis."""
     letters = string.ascii_uppercase
     first = letters.index(start)
+
+    def label(n):
+        """A..Z, then AA, AB, ... (figures with more than 26 panels)."""
+        return letters[n] if n < len(letters) else letters[n // len(letters) - 1] + letters[n % len(letters)]
+
     for i, ax in enumerate(np.ravel(axes)):
         if not ax.get_visible():
             continue
-        ax.text(-0.05, 1.08, letters[first + i], transform=ax.transAxes,
+        ax.text(-0.05, 1.08, label(first + i), transform=ax.transAxes,
                 fontsize=S(9), fontweight="bold", va="bottom", ha="right", **kwargs)
 
 
