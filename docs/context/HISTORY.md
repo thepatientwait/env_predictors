@@ -1,0 +1,44 @@
+# History (newest first)
+
+One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
+
+## 2026-10-28
+- Rebuilt the consolidated TODO from the opencode DB (`~/.local/share/opencode/opencode.db`, tables `todo`, `part` with
+  `todowrite` calls); created `AGENTS.md` and `docs/context/*` so sessions share context.
+- d57d1f6 `model_training`: visualisation rules (`visualisation`, `_logo`, `_logi`) start at 2000 MB.
+- 880ad5c downstream: `top_importance_files`/`top_row` tolerate targets absent from a stale `top_models.csv`; dry run
+  `snakemake -n` failed with `KeyError: 'temp'` because `results/tables/top_models.csv` (2026-10-22) only has ph and oxy.
+
+## 2026-10-27
+- Training run on old features. Visualisation jobs failed first on missing `seaborn`: `model_training/.pixi/envs/{plots,ogt,selection,train}`
+  were symlinks to one shared env, so `pixi install --all` overwrote them in turn. Fixed by removing the symlinks and
+  reinstalling. Then jobs were OOM-killed at 1 GB, hence the 2 GB change (uncommitted until 2026-10-28).
+- `data_wrangling` species-feature recompute (v2) running on the cluster.
+
+## 2026-10-26
+- 137d877 feature-level ensembles and tail-aware training results with figures; ensemble prediction figure.
+- cd1fc4c/fdcacfb tail-weighted training variants, feature-level ensembles (code + rules).
+- 04206f7 group-specific vs general models (specific/indicator/feed-forward/residual/shrink) with cluster bootstrap.
+- 0e7bff8 ensemble evaluation (mean/median/inv-error/greedy/stacking), nested LOBO + test, strata metrics, bootstrap harness.
+- 0f4b37a, 44b0c47, 585f4bd binned (Mondrian) conformal by predicted value and distance; support filter for oxygen; cleaner applicability figures.
+
+## 2026-10-23
+- Species batch workflow: one group job per genome (barrnap -> tRNAscan -> GenomeSPOT), parquet manifest, quiet dispatcher with
+  status files, curses monitor, retries append to the log, no "graceful last attempt" (354f7ce, c6fb260, 07365db).
+- Memory fixes: protein_kmers 20 GB base, nucleotide_counts 8 GB.
+
+## 2026-10-22 (38 commits)
+- pixi lockfiles; per-rule log files for all workflows (`params: logfile`, not `log:`).
+- Exact k-mer module, protein 2/3-mers, tRNAscan/barrnap as own rules, species sub-workflow revived.
+- OGT (species growth temperature) labels, models, figures; KEGG/eggNOG OGT tables.
+- Gridded labels as third label set; niche analysis (realised vs fundamental) with LOSO check; realised-range models.
+- Applicability domain; docs/analysis_steps.md; `sample_wise_features` join fix (782a2f4: ~half of relative abundance had been dropped).
+- Temperature as extra target replaced by the shared `test_subset` switch (528955d).
+
+## 2026-10-21
+- pixi environments per rule group in all three workflows; `final_*` rules moved to `downstream_analysis`; deterministic feature sets.
+- downstream_analysis reimplemented as a Snakemake workflow (print + duotone styles, tables, manifest).
+- Maps of predictions without cartopy (pyproj + vendored Natural Earth).
+
+## 2026-10-20
+- Initial commit; PCA plot rule. Session "env-pred 2.0" started (explore subagents mapped the training workflow, notebooks, external data).

@@ -1,0 +1,63 @@
+# Architecture
+
+Top-level overview is in `README.md`; method detail in `docs/analysis_steps.md`. This file is the map for agents.
+
+## Data flow
+
+```
+data_wrangling  ->  model_training  ->  downstream_analysis
+(features,         (feature selection,   (comparison, uncertainty, predictions,
+ labels, splits)    grid search, LOGO,    niche/OGT analyses, figures, tables)
+                    OGT, gridded)
+```
+
+Each directory is a separate Snakemake workflow with its own `snakefile`, `config.yaml`, `paths.yaml`, `pixi.toml`/`pixi.lock`,
+`profiles/`, `scripts/`, `logs/`. Run from inside the directory. `downstream_analysis` loads configs in this order:
+`../paths.shared.yaml`, `../model_training/config.yaml`, `../model_training/paths.yaml`, `config.yaml`, `paths.yaml`, and reads
+`model_training` result files by path pattern (`MT_PATHS`), so it never calls into training code.
+
+## Shared pieces
+
+- `helpers.py`: `discover_feature_sets`, `get_test_subset`, `pixi_env`, `resolve_env_path`, `resolve_local_path`.
+- `paths.shared.yaml`: shared paths and the `test_subset` switch (targets, one feature sub-type per type).
+  `test_subset` must match across the three workflows.
+- `*/workflow_helpers.py`: resource helpers (`get_mem_mb`, `get_runtime`); retries scale `mem_mb`/runtime per attempt.
+- Environments: `<workflow>/.pixi/envs/<name>`, selected by `env("<name>")` in snakefiles (`conda:` takes the env directory).
+  Names include `default` (driver), `plots`, `tables`, `ogt`, `selection`, `train`, `geo`, `genomes`, `rna-tools`.
+- Logging: every rule sets `params: logfile`; scripts call `configure_logger` (`scripts/log_config.py`) which duplicates stdout/stderr into it.
+
+## data_wrangling (phase 1)
+
+Rules: `ecological_samples`, `all_samples`, `ecoregions`, `ocean/land_annotations`, `kegg_features`, `sample_wise_features`,
+`taxonomic_features`, `split_data`, gridded labels. Species-wise features via the nested batch workflow
+`workflows/species_features.smk` (per-genome group: barrnap -> tRNAscan-SE -> GenomeSPOT; exact k-mers), launched by
+`dispatch_batch.py`; `species_test_batch` is an opt-in 5-genome test. Output feature tables:
+`outputs/features/sample/<feature_type>/<aggregate>~<weight>.csv` (sample-wise) and `outputs/features/species_v1|v2/`
+(`species_features.use_version` picks one). Feature types: `eggnog`, `kegg`, `genome_spot`, `nucleotide`, `rank_relabund`.
+
+## model_training (phase 2)
+
+Targets `ph`, `temp`, `oxy` (config `workflow.targets`), models `rf` (+gb/en/mlp planned). Per (feature_type, sub_type, target, model):
+Boruta selection (`scripts/training`), grid search with CV, final test fit, LOGO/LOGI leave-one-group-out by `group_factors`
+(bioproject, ecoregion, ...), importances, `pca_plot`, visualisation rules. Species-level temperature (OGT/Tmin/Tmax):
+`scripts/ogt/`; gridded-label experiments: `scripts/gridded/`. Results are patterned files (`test/results/<ft>/<st>~<target>~<model>.csv`,
+pickles, LOGO predictions); paths in `paths.yaml`.
+
+## downstream_analysis (phase 3)
+
+- Collect rules gather upstream metrics (`collect_*`), `score_models`, then **checkpoint `select_models`** -> `results/tables/best_strategy.csv`
+  and `top_models.csv` (best aggregate/weight per feature type, top model per target).
+- Everything per-target and top-model dependent uses input functions in the snakefile (`top_prediction_files`, `top_importance_files`,
+  `top_row`/`ad_input`, `ensemble_members`/`ens_input`) that wait on the checkpoint.
+- Analyses (script = `scripts/<name>.py`): conformal (`conformal_coverage`, `distance_conformal`), `applicability_domain`,
+  `predict_unlabelled`, `baselines`, `ensemble_eval`, `feature_ensemble`, `group_models`, `tail_models`, niche (`realised_niche`,
+  `loso_niche`, `realised_range_models`), OGT (`ogt_analysis`), `trait_correlations`; each `fig_*` rule has `fig_<name>.py`.
+- Figures: `{style}` wildcard (`print`, duotone) x `{ext}` (png/pdf/svg); styles in `styles/`, shared code in `scripts/common/`
+  (io, naming, stats, plotting). Outputs under `results/{tables,figures,predictions,ensemble,group_models,tail_models,niche,applicability,manifest}`.
+- `write_manifest.py` records provenance. Optional switches in `config.yaml`: `workflow.gridded|ogt|niche`.
+
+## Conventions
+
+- Config is YAML; paths relative to the workflow dir via `resolve_local_path`; upstream via `mt_path`.
+- Wildcard constraints on `style`/`ext`/`target` prevent ambiguity; add targets to `TARGETS`, not literals in rules.
+- Never `log:`; always `params: logfile` (snakemake deletes declared logs per attempt).

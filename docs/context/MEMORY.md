@@ -1,0 +1,35 @@
+# Memory: gotchas, decisions, environment facts
+
+Verified facts and lessons. Remove entries when they stop being true.
+
+## Environment / cluster
+- Sandbox (`mqyolo`) has no network and 8 CPUs / 32 GB; heavy jobs go through `mqsub` or the aqua snakemake profile
+  (`--profile /home/n9985158/git/hpc_scripts/snakemake_configs/aqua`). User aliases: `serpent` (snakemake with the aqua profile), `snk`.
+- Cluster job stdout/stderr: `~/qsub_logs/<YYYY-MM-DD>/<rule>.<jobid>/*.OU|.ER`. Snakemake rule logs: `<workflow>/logs/<rule>/`. Read the `.ER` file for tracebacks.
+- Retries inside one PBS job do NOT raise that job's memory limit (only the first request counts), so an OOM-killed job
+  fails identically on every attempt. Set the base `mem_mb` right in `config.yaml` (`rule_resources`).
+- Pixi: `pixi install --all` needs network (run outside the sandbox). NEVER symlink several `.pixi/envs/<name>` to one directory:
+  `install --all` then installs each env over the same directory and the last wins (this removed seaborn from `plots` on 2026-10-27).
+  `~/.pixi/envs/geo` is shared with other projects.
+- Snakemake 9.27 (no `from snakemake.script import snakemake` in scripts). Rules use `conda:` pointing at pixi env dirs.
+- opencode history: `~/.local/share/opencode/opencode.db` (sqlite; `todo`, `session`, `part` tables; open read-only). `todo` keeps only the latest list per session; full history is in `part` rows with `"tool":"todowrite"`.
+
+## Workflow gotchas
+- `test_subset` must be identical in data_wrangling, model_training and downstream_analysis; otherwise downstream wants models that were not trained.
+- `snakemake -n` evaluates checkpoint-dependent input functions against the EXISTING checkpoint outputs. A stale `results/tables/top_models.csv`
+  (e.g. lacking a target trained later) used to raise `KeyError`; now tolerated (880ad5c). A real run reruns `select_models` and re-evaluates.
+- `downstream_analysis` fails/skips targets with no models: train `temp` (or restrict `workflow.targets`) first.
+- Do not edit `species_features.smk` or `data_wrangling/config.yaml` while a species recompute runs (nested snakemake lacks `--rerun-triggers mtime`).
+- Training with the current `sample` features is provisional: they predate the `sample_wise_features` join fix (782a2f4).
+- Rules in `downstream_analysis` with "missing provenance/metadata" in a dry run are new rules that never ran; expected.
+
+## Decisions
+- Figures are produced in `print` and duotone styles via the `{style}` wildcard; PNG for duotone.
+- Logging via `params: logfile`, not `log:`.
+- Species batches: one group job per genome; failures leave marker outputs so a failed batch keeps its tables.
+- Temperature is a regular target (no longer an opt-in extra) since 528955d.
+- Maps use pyproj + vendored Natural Earth (cartopy unavailable in the sandbox).
+
+## Open questions
+- Why the pickled model and a refit disagree on unlabelled samples (eggNOG oxygen r~0.76).
+- Whether to keep the gb model for temperature.
