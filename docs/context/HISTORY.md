@@ -3,6 +3,7 @@
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
 ## 2026-10-28 (niche expansion)
+- User reran the subset through model_training; next step is the downstream subset run (`serpent --config test_subset=true`), first real run of the niche pipeline.
 - Realised temperature niche rebuilt as a per-variable pipeline (`results/niche/<variable>/`): fdd651e shared numerics `scripts/common/niche.py` (+ tests);
   316f7a5 `niche_samples` / `realised_niche` / `niche_uncertainty`; 85d0d91 `niche_calibration` (global / phylum / linear / linear+phylum offsets by family-grouped CV,
   BH-controlled calls vs the original rule); 1e9a2ab `niche_validation`, `niche_enrichment`, breadth, range models with breadth, figures `niche_filtering|uncertainty|reliability|breadth|enrichment|range_models|calibration`,

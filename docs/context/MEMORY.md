@@ -15,6 +15,7 @@ Verified facts and lessons. Remove entries when they stop being true.
 - opencode history: `~/.local/share/opencode/opencode.db` (sqlite; `todo`, `session`, `part` tables; open read-only). `todo` keeps only the latest list per session; full history is in `part` rows with `"tool":"todowrite"`.
 
 ## Workflow gotchas
+- 2026-10-28: the user reran the SUBSET (`--config test_subset=true`) through `model_training` (old `sample` features, rf only; temp models included). Downstream must also use `--config test_subset=true`. The first downstream run reruns `select_models` (stale `top_models.csv`), then the DAG extends (checkpoint). The niche results from it are provisional (old features).
 - `test_subset` must be identical in data_wrangling, model_training and downstream_analysis; otherwise downstream wants models that were not trained.
 - `snakemake -n` evaluates checkpoint-dependent input functions against the EXISTING checkpoint outputs. A stale `results/tables/top_models.csv`
   (e.g. lacking a target trained later) used to raise `KeyError`; now tolerated (880ad5c). A real run reruns `select_models` and re-evaluates.

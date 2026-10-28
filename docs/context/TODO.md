@@ -8,8 +8,8 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 
 - [~] Visualisation OOM fix: `mem_mb` 2000 committed (d57d1f6). Rerun `serpent --rerun-triggers mtime --keep-going` in
       `model_training/` (add `--config test_subset=true` for the subset); check `~/qsub_logs/<date>/` for remaining `cgroup/OOM`. (USER runs)
-- [~] **Realised niche (temperature) expansion is coded and smoke-tested, not run on real inputs.** USER runs it with snakemake once the temperature
-      models are trained and `select_models` is rerun (the niche reads the strongest temp model and `results/applicability/temp.csv`). Then:
+- [~] **Realised niche (temperature) expansion is coded and smoke-tested, not run on real inputs.** model_training subset rerun done 2026-10-28; USER runs downstream
+      `--config test_subset=true` next (select_models reruns first) (the niche reads the strongest temp model and `results/applicability/temp.csv`). Then:
       (1) check `results/niche/temp/z_check.csv` / figure `niche_uncertainty` panel D: if SD(z) > 1 set `niche.uncertainty.se_inflation`;
       (2) read `variant_summary.csv` / `niche_filtering`: does best vs tax (circularity) or the strict/soft filter change the niches? pick `headline`;
       (3) check `call_comparison.csv` and `calibration_models.csv` (which offset model wins, how many calls change);
