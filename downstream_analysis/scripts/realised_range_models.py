@@ -1,11 +1,12 @@
 """Can the realised temperature range of a species be predicted from its genome?
 
-Targets: realised q05 / q50 / q95 of the (taxonomic-model) sample temperatures of each well supported species.
+Targets: realised q05 / q50 / q95 and the breadth (q95 - q05) of the sample temperatures of each well supported species
+(headline variant of the niche analysis).
 Predictors: species-level genome features (one genome per species string) in several sets.
 Validation: family-grouped CV (a family never appears in both train and validation), compared with
   * taxonomy-only (mean of the nearest rank with training members: genus -> ... -> global),
-  * the genome-predicted optimum 'ogt_pred' as the only predictor (linear fit), i.e. how much the fundamental niche
-    alone explains of the realised one.
+  * the genome-predicted fundamental niche (ogt_pred, tmin_pred, tmax_pred) as the only predictors (linear fit), i.e. how much the
+    fundamental niche alone explains of the realised one.
 A model for every feature set is finally refitted on all supported species and predicts the realised range of every
 species whose genome features are available (output used as input for other projects).
 """
@@ -22,14 +23,15 @@ from log_config import configure_logger
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 CFG = snakemake.params["cfg"]
 SETS = CFG["range_models"]["feature_sets"]
-TARGETS = {"q05": "realised_q05", "q50": "realised_q50", "q95": "realised_q95"}
+TARGETS = {"q05": "realised_q05", "q50": "realised_q50", "q95": "realised_q95", "breadth": "realised_breadth"}
+FUND_COLS = ["ogt_pred", "tmin_pred", "tmax_pred"]
 RANKS = ["genus", "family", "order", "class", "phylum"]
 SEED = int(CFG["range_models"]["seed"])
 THREADS = int(snakemake.threads)
 
 niche = pl.read_csv(snakemake.input["niche"], infer_schema_length=10000)
 smap = pl.read_csv(snakemake.input["species_map"])
-tax = (niche.select("taxonomy", "supported", "ogt_pred", *TARGETS.values(), "realised_n_samples", "realised_n_bioprojects")
+tax = (niche.select("taxonomy", "supported", *FUND_COLS, *TARGETS.values(), "realised_n_samples", "realised_n_bioprojects")
        .join(smap, on="taxonomy", how="inner"))
 for r, prefix in zip(["domain", "phylum", "class", "order", "family", "genus"], "dpcofg"):
     tax = tax.with_columns(pl.col("taxonomy").str.extract(rf"{prefix}__([^;]*)").alias(r))
@@ -74,7 +76,7 @@ def forest(n_features):
 
 
 os.makedirs(os.path.dirname(snakemake.output["metrics"]), exist_ok=True)
-sup = tax.filter(pl.col("supported") & pl.col("ogt_pred").is_not_null()).drop_nulls(list(TARGETS.values()))
+sup = tax.filter(pl.col("supported")).drop_nulls(FUND_COLS + list(TARGETS.values()))
 sup = sup.with_columns(pl.col("family").fill_null("NA"))
 logger.info(f"{sup.height} supported species with genomes")
 metrics, cv_rows, pred_all = [], [], {}
@@ -88,6 +90,7 @@ for set_name, tables in SETS.items():
     d = d.select([c for c in d.columns if c not in names])
     del feats
     fam = d["family"].to_numpy()
+    FUND = d.select(FUND_COLS).to_numpy()
     folds = list(GroupKFold(int(CFG["range_models"]["cv_folds"])).split(d, groups=fam))
     logger.info(f"[{set_name}] {d.height} species x {len(names)} features")
     for tname, col in TARGETS.items():
@@ -96,14 +99,14 @@ for set_name, tables in SETS.items():
         for tr, te in folds:
             p[te] = forest(len(names)).fit(X[tr], y[tr]).predict(X[te])
             pt[te] = taxonomy_predict(d[tr.tolist()], d[te.tolist()], col)
-            po[te] = LinearRegression().fit(d["ogt_pred"].to_numpy()[tr, None], y[tr]).predict(d["ogt_pred"].to_numpy()[te, None])
-        for model, pred in ((f"genome:{set_name}", p), ("taxonomy_only", pt), ("genome_optimum_only", po)):
+            po[te] = LinearRegression().fit(FUND[tr], y[tr]).predict(FUND[te])
+        for model, pred in ((f"genome:{set_name}", p), ("taxonomy_only", pt), ("fundamental_niche_only", po)):
             metrics.append({"feature_set": set_name, "target": tname, "model": model, "n": len(y), "r2": r2(y, pred),
                             "mae": float(np.mean(np.abs(y - pred))), "n_features": len(names)})
         cv_rows.append(pl.DataFrame({"acc": d["acc"], "taxonomy": d["taxonomy"], "feature_set": set_name, "target": tname,
-                                     "real": y, "pred": p, "pred_taxonomy": pt, "pred_optimum": po}))
+                                     "real": y, "pred": p, "pred_taxonomy": pt, "pred_fundamental": po}))
         pl.DataFrame(metrics).write_csv(snakemake.output["metrics"])      # keep finished work if a later set fails
-        logger.info(f"[{set_name}] {tname}: R2 genome {r2(y, p):.3f} | taxonomy-only {r2(y, pt):.3f} | optimum-only {r2(y, po):.3f}")
+        logger.info(f"[{set_name}] {tname}: R2 genome {r2(y, p):.3f} | taxonomy-only {r2(y, pt):.3f} | fundamental-niche-only {r2(y, po):.3f}")
     # refit on all supported species and predict every species with features
     if CFG["range_models"]["predict_all"] and set_name in CFG["range_models"]["predict_all_sets"]:
         everyone = tax.drop_nulls("acc")

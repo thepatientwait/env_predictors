@@ -129,11 +129,13 @@ def main():
     df = df.with_columns(pl.col("family").fill_null("NA"), pl.col("phylum").fill_null("NA"),
                          pl.col("ogt_measured").is_not_null().alias("ogt_is_measured"))
     rmse_ogt = float(df["ogt_family_rmse"][0])
-    # a missing standard error (species not in the interval table) is replaced by the median one
+    # a missing standard error (species not in the interval table) is replaced by the median one; optional inflation (see z_check.csv)
+    inflation = float(CFG["uncertainty"].get("se_inflation", 1.0))
     for tag in ("h", "a"):
         for s in keep:
             col = f"{tag}_{s}_se"
-            df = df.with_columns(pl.col(col).fill_null(float(df[col].median())))
+            df = df.with_columns((pl.col(col).fill_null(float(df[col].median())) * inflation).alias(col))
+    logger.info(f"bootstrap standard errors multiplied by {inflation}")
 
     ogt, phylum, family = df["ogt"].to_numpy(), df["phylum"].to_numpy(), df["family"].to_numpy()
     is_meas = df["ogt_is_measured"].to_numpy()

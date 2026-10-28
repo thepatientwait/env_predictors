@@ -151,13 +151,15 @@ wildcard_constraints:
 FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
            "label_distributions", "logo_by_factor", "conformal", "validation_ladder", "traits"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
-EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements", "niche_calibration"]   # written by their own rules, not publication_tables
+EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements", "niche_calibration", "niche_variants", "niche_enrichment"]   # written by their own rules, not publication_tables
 if OGT_ON:
     FIGURES += ["ogt", "ogt_detail"]
     PUB_TABLES += ["ogt_performance"]
 if NICHE_ON and NICHE_FIG_VAR in NICHE_FUND_VARS:
-    FIGURES += ["niche", "niche_calibration"]
-    PUB_TABLES += ["niche_disagreements", "niche_calibration"]
+    FIGURES += ["niche", "niche_calibration", "niche_filtering", "niche_uncertainty", "niche_reliability", "niche_breadth", "niche_enrichment"]
+    PUB_TABLES += ["niche_disagreements", "niche_calibration", "niche_variants", "niche_enrichment"]
+    if CFG_NICHE["range_models"].get("enabled", False):
+        FIGURES.append("niche_range_models")
 if GRIDDED_ON:
     FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
@@ -1622,6 +1624,66 @@ rule niche_uncertainty:
         "scripts/niche_uncertainty.py"
 
 
+# reliability and sensitivity of the realised niche (variants, thresholds, split halves, standard-error check)
+rule niche_validation:
+    input:
+        niche     = NICHE_CSV,
+        variants  = niche_out("variants.csv"),
+        samples   = niche_out("samples.csv"),
+        relabund  = RELABUND_SPP,
+        lobo_best = niche_lobo("best"),
+    output:
+        variant_summary        = niche_out("variant_summary.csv"),
+        variant_agreement      = niche_out("variant_agreement.csv"),
+        model_agreement_phylum = niche_out("model_agreement_phylum.csv"),
+        threshold_sensitivity  = niche_out("threshold_sensitivity.csv"),
+        reliability            = niche_out("reliability.csv"),
+        reliability_by_n       = niche_out("reliability_by_n.csv"),
+        z_check                = niche_out("z_check.csv"),
+        uncertainty_components = niche_out("uncertainty_components.csv"),
+        range_coverage         = niche_out("range_coverage.csv"),
+    params:
+        logfile = "logs/niche_validation/{variable}.log",
+        cfg = CFG_NICHE,
+        fundamental = lambda wildcards: bool(NICHE_VARS[wildcards.variable].get("fundamental")),
+    wildcard_constraints:
+        variable = "|".join(NICHE_VARS) or "none"
+    threads: 1
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = get_runtime("6h", TOTAL_ATTEMPTS),
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_validation.py"
+
+
+# enrichment of the disagreements by taxon / habitat, and genome traits of the disagreeing species
+rule niche_enrichment:
+    input:
+        calls       = niche_out("calls.csv"),
+        species_map = SPECIES_MAP,
+        traits      = RANGE_TABLE_PATHS["genome_spot"],
+    output:
+        enrichment = niche_out("enrichment.csv"),
+        traits     = niche_out("trait_associations.csv"),
+    params:
+        logfile = "logs/niche_enrichment/{variable}.log",
+        cfg = CFG_NICHE,
+    wildcard_constraints:
+        variable = "|".join(NICHE_FUND_VARS) or "none"
+    threads: 1
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 4, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_enrichment.py"
+
+
 # circularity check: remove each species from its own samples and re-predict (taxonomic model, selected genera only)
 rule loso_niche:
     input:
@@ -1754,6 +1816,150 @@ rule table_niche_calibration:
         env("tables")
     script:
         "scripts/table_niche_calibration.py"
+
+
+rule fig_niche_filtering:
+    input:
+        funnel = niche_fig("sample_funnel.csv"),
+        variant_summary = niche_fig("variant_summary.csv"),
+        calls = niche_fig("calls.csv"),
+    output:
+        fig_out("niche_filtering")
+    params:
+        logfile = "logs/fig_niche_filtering/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+        cfg = CFG_NICHE,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_filtering.py"
+
+
+rule fig_niche_uncertainty:
+    input:
+        calls = niche_fig("calls.csv"),
+        components = niche_fig("uncertainty_components.csv"),
+        z_check = niche_fig("z_check.csv"),
+    output:
+        fig_out("niche_uncertainty")
+    params:
+        logfile = "logs/fig_niche_uncertainty/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_uncertainty.py"
+
+
+rule fig_niche_reliability:
+    input:
+        reliability = niche_fig("reliability.csv"),
+        reliability_by_n = niche_fig("reliability_by_n.csv"),
+        threshold_sensitivity = niche_fig("threshold_sensitivity.csv"),
+    output:
+        fig_out("niche_reliability")
+    params:
+        logfile = "logs/fig_niche_reliability/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_reliability.py"
+
+
+rule fig_niche_breadth:
+    input:
+        calls = niche_fig("calls.csv"),
+    output:
+        fig_out("niche_breadth")
+    params:
+        logfile = "logs/fig_niche_breadth/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_breadth.py"
+
+
+rule fig_niche_enrichment:
+    input:
+        enrichment = niche_fig("enrichment.csv"),
+        traits = niche_fig("trait_associations.csv"),
+    output:
+        fig_out("niche_enrichment")
+    params:
+        logfile = "logs/fig_niche_enrichment/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_enrichment.py"
+
+
+rule fig_niche_range_models:
+    input:
+        metrics = "results/niche/range_models_metrics.csv",
+        cv_predictions = "results/niche/range_models_cv_predictions.csv",
+    output:
+        fig_out("niche_range_models")
+    params:
+        logfile = "logs/fig_niche_range_models/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_range_models.py"
+
+
+rule table_niche_validation:
+    input:
+        variant_summary = niche_fig("variant_summary.csv"),
+        reliability     = niche_fig("reliability.csv"),
+        enrichment      = niche_fig("enrichment.csv"),
+    output:
+        table_files("niche_variants") + table_files("niche_enrichment")
+    params:
+        logfile = "logs/table_niche_validation.log",
+        stem_variants = f"{PUB_TABLE_DIR}/niche_variants", stem_enrichment = f"{PUB_TABLE_DIR}/niche_enrichment",
+    threads: 1
+    retries: rule_resources("tables")["retries"]
+    resources:
+        mem_mb  = rule_resources("tables")["mem_mb"],
+        runtime = rule_resources("tables")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/table_niche_validation.py"
 
 
 # publication tables (CSV + LaTeX booktabs)
