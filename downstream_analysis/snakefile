@@ -188,15 +188,17 @@ def top_importance_files(kind):
     key = "importances" if kind == "logo" else "logi_importances"
     pattern = mt_path(MT_PATHS["logo"][key])
     by_target = {r["target"]: r for r in top.select("feature_type", "sub_type", "target", "model").iter_rows(named=True)}
-    # same order as TARGETS (the figure script iterates targets in that order)
-    return [pattern.format(group_factor=CFG_CONFORMAL["headline_factor"], **by_target[t]) for t in TARGETS]
+    # same order as TARGETS (the figure script iterates targets in that order). Targets missing from a stale
+    # top_models.csv (e.g. temp models trained after it was written) are skipped: select_models reruns in a real
+    # run and the DAG is re-evaluated, so a dry run against the stale table must not fail with a KeyError.
+    return [pattern.format(group_factor=CFG_CONFORMAL["headline_factor"], **by_target[t]) for t in TARGETS if t in by_target]
 
 
 def top_row(target):
     """Top model of `target` (waits for the select_models checkpoint)."""
     import polars as pl
-    top = pl.read_csv(checkpoints.select_models.get().output.top_models)
-    return top.filter(pl.col("target") == target).row(0, named=True)
+    top = pl.read_csv(checkpoints.select_models.get().output.top_models).filter(pl.col("target") == target)
+    return top.row(0, named=True) if top.height else None     # None: stale table without this target (see top_importance_files)
 
 
 def ensemble_members(target):
@@ -222,6 +224,8 @@ def ad_input(kind):
     """Input file of the applicability-domain rule that depends on the target's top model."""
     def _f(wildcards):
         r = top_row(wildcards.target)
+        if r is None:
+            return []
         k = dict(feature_type=r["feature_type"], sub_type=r["sub_type"], target=r["target"], model=r["model"])
         if kind == "model":
             return mt_path(MT_PATHS["grid_search"]["pickle"]).format(**k)
