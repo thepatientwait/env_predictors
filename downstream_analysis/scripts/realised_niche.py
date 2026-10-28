@@ -1,95 +1,108 @@
-"""Realised temperature niche of every species vs its genome-based fundamental niche.
+"""Realised niche of every species (per variable), and for temperature its genome-based fundamental niche.
 
-Realised niche: for each species (SingleM/Sandpiper species string) the abundance-weighted distribution
-of the (predicted or measured) temperature of the samples it occurs in.
-Fundamental niche: Tmin / Topt / Tmax predicted from the genome (model_training OGT models), averaged over
-the GlobDB genomes that carry the species string.
+Realised niche: for each species (SingleM/Sandpiper species string) the abundance-weighted distribution (q05 ... q95, mean,
+study-balanced mean) of the value of the samples it occurs in. Which samples and which sample model are used is a *variant*
+(`<best|tax>_<none|artefact|strict|soft>`, see niche_samples.py / common/niche.py); all variants of `niche.variants` are written
+to variants.csv (long format), the headline variant feeds the main columns `realised_*`, the alternative `alt_*`, and
+`measured_*` uses measured labels only.
 
-Disagreements are only meaningful against a baseline, so species whose growth temperatures were MEASURED
-(the model's training labels) form a calibration set: their realised-vs-measured offset is the expected
-offset between a lab optimum and where a species is found in nature. A species disagrees when its offset
-leaves that distribution by more than the combined spread and genome-model error.
+Fundamental niche (variables with `fundamental: true`): Tmin / Topt / Tmax predicted from the genome (model_training OGT models),
+averaged over the GlobDB genomes that carry the species string; measured values win where they exist. The calibrated comparison of
+the two niches is done in niche_calibration.py.
+
+Also written per species: the dominant habitat (organism / domain / biome with the largest abundance-weighted share) used by the
+enrichment analysis, and the share of the abundance found outside the genome-based [Tmin, Tmax] (beyond model error).
 """
 import os
 
-import numpy as np
 import polars as pl
 
+from common import niche as N
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 CFG = snakemake.params["cfg"]
-QS = [0.05, 0.25, 0.5, 0.75, 0.95]
+FUND = bool(snakemake.params["fundamental"])
 MIN_SAMPLES, MIN_BP = int(CFG["min_samples"]), int(CFG["min_bioprojects"])
+HEADLINE, ALT = CFG["headline"], CFG["alternative"]
+STRICT = list(CFG["strict_classes"])
 
 
-def load_temperature(path, measured_only=False):
-    df = pl.read_csv(path)
-    if measured_only:
-        df = df.filter(pl.col("real_or_pred") == "real")
-    return df.select(pl.col("acc").alias("sample"), pl.col("value").alias("temp"))
-
-
-def realised(long, prefix):
-    """Per-taxonomy abundance-weighted niche summary of `long` (taxonomy, w, temp, bioproject)."""
-    long = long.sort("taxonomy", "temp").with_columns(
-        pl.col("w").cum_sum().over("taxonomy").alias("_cw"), pl.col("w").sum().over("taxonomy").alias("_tot"))
-    base = long.group_by("taxonomy").agg(
-        pl.len().alias("n_samples"), pl.col("bioproject").n_unique().alias("n_bioprojects"),
-        ((pl.col("w") * pl.col("temp")).sum() / pl.col("w").sum()).alias("mean"),
-        pl.col("temp").std().alias("sd_unweighted"),
-        (pl.col("w").max() / pl.col("w").sum()).alias("max_sample_share"))
-    out = base
-    for q in QS:
-        qdf = (long.filter(pl.col("_cw") >= q * pl.col("_tot")).group_by("taxonomy")
-               .agg(pl.col("temp").first().alias(f"q{int(q * 100):02d}")))
-        out = out.join(qdf, on="taxonomy", how="left")
-    # each bioproject counts once: mean of per-bioproject weighted means (guards against one dominant study)
-    bp = (long.group_by("taxonomy", "bioproject")
-          .agg(((pl.col("w") * pl.col("temp")).sum() / pl.col("w").sum()).alias("m"))
-          .group_by("taxonomy").agg(pl.col("m").mean().alias("bp_balanced_mean")))
-    out = out.join(bp, on="taxonomy", how="left")
-    return out.rename({c: f"{prefix}_{c}" for c in out.columns if c != "taxonomy"})
+def dominant(long, col, name):
+    """Category of `col` with the largest abundance-weighted share per species, and that share."""
+    g = (long.drop_nulls(col).group_by("taxonomy", col).agg(pl.col("w").sum().alias("_w"))
+         .sort("taxonomy", "_w", descending=[False, True]))
+    tot = g.group_by("taxonomy").agg(pl.col("_w").sum().alias("_tot"))
+    top = g.group_by("taxonomy", maintain_order=True).first().join(tot, on="taxonomy")
+    return top.select("taxonomy", pl.col(col).alias(f"dominant_{name}"), (pl.col("_w") / pl.col("_tot")).alias(f"dominant_{name}_share"))
 
 
 def main():
+    samples = pl.read_csv(snakemake.input["samples"], infer_schema_length=10000)
+    rel = (pl.scan_csv(snakemake.input["relabund"]).filter(pl.col("relabund") >= float(CFG["min_relabund"]))
+           .select("sample", pl.col("relabund").alias("w"), "taxonomy").collect())
+    logger.info(f"{rel.height} (sample, species) rows; {rel['taxonomy'].n_unique()} species; {samples.height} samples")
+
+    names = list(dict.fromkeys(list(CFG["variants"]) + [HEADLINE, ALT]))
+    plain, variant_rows = {}, []
+    for name in names + ["measured"]:
+        model, filt = N.parse_variant(name)
+        v = N.variant_frame(samples, model, filt, STRICT)
+        long = rel.join(v, on="sample", how="inner").with_columns((pl.col("w") * pl.col("wmult")).alias("w"))
+        if name == HEADLINE:
+            long_main = long
+        tab = N.species_summary(long.select("taxonomy", "w", "temp", "bioproject"), "", extra=False)
+        sup = (pl.col("n_samples") >= MIN_SAMPLES) & (pl.col("n_bioprojects") >= MIN_BP)
+        logger.info(f"{name}: {v.height} samples, {long.height} rows, {tab.height} species, {tab.filter(sup).height} supported")
+        variant_rows.append(tab.with_columns(pl.lit(name).alias("variant"), sup.alias("supported")))
+        plain[name] = tab
+        del long
+
+    var = pl.concat(variant_rows, how="vertical_relaxed")
+    keep = var.filter(pl.col("supported")).select("taxonomy").unique()
+    os.makedirs(os.path.dirname(snakemake.output["variants"]), exist_ok=True)
+    var.join(keep, on="taxonomy", how="inner").write_csv(snakemake.output["variants"])
+
+    def prefixed(tab, prefix):
+        return tab.rename({c: f"{prefix}_{c}" for c in tab.columns if c != "taxonomy"})
+
+    # the headline gets the full summary (SD, largest sample share); alternative / measured the common columns
+    niche = N.species_summary(long_main.select("taxonomy", "w", "temp", "bioproject"), "realised", extra=True)
+    niche = niche.join(prefixed(plain["measured"], "measured"), on="taxonomy", how="left")
+    niche = niche.join(prefixed(plain[ALT], "alt"), on="taxonomy", how="left")
+
+    # dominant habitat of the headline variant (abundance-weighted)
+    habitat = long_main.join(samples.select("sample", "organism", "domain", "biome"), on="sample", how="left")
+    for col in ("organism", "domain", "biome"):
+        niche = niche.join(dominant(habitat.filter(pl.col(col) != ""), col, col), on="taxonomy", how="left")
+
+    if FUND:
+        niche = add_fundamental(niche, long_main)
+    niche = niche.with_columns(
+        ((pl.col("realised_n_samples") >= MIN_SAMPLES) & (pl.col("realised_n_bioprojects") >= MIN_BP)).alias("supported"),
+        pl.col("taxonomy").str.extract(r"p__([^;]*)").alias("phylum"), pl.col("taxonomy").str.extract(r"c__([^;]*)").alias("class"),
+        pl.col("taxonomy").str.extract(r"f__([^;]*)").alias("family"), pl.col("taxonomy").str.extract(r"s__([^;]*)$").alias("species"),
+        (pl.col("realised_q95") - pl.col("realised_q05")).alias("realised_breadth"))
+    niche.write_csv(snakemake.output["niche"])
+    logger.info(f"{niche.height} species; supported {int(niche['supported'].sum())}"
+                + (f"; with genome-based niche {niche.drop_nulls('ogt').height}" if FUND else ""))
+
+
+def add_fundamental(niche, long_main):
     species_map = pl.read_csv(snakemake.input["species_map"])
     ogt = pl.read_csv(snakemake.input["ogt"], infer_schema_length=None)
-    meta = pl.read_csv(snakemake.input["metadata"], infer_schema_length=10000).select(
-        pl.col("acc").alias("sample"), "bioproject").with_columns(pl.col("bioproject").fill_null("NA"))
-
-    rel = (pl.scan_csv(snakemake.input["relabund"]).filter(pl.col("relabund") >= float(CFG["min_relabund"]))
-           .select("sample", pl.col("relabund").alias("w"), "taxonomy"))
-
-    tables = []
-    for name, path, measured in (("realised", snakemake.input["temp_primary"], False),
-                                 ("measured", snakemake.input["temp_primary"], True),
-                                 ("alt", snakemake.input["temp_alt"], False)):
-        long = rel.join(load_temperature(path, measured).lazy(), on="sample", how="inner") \
-                  .join(meta.lazy(), on="sample", how="left").collect()
-        logger.info(f"{name}: {long.height} (sample, species) rows, {long['taxonomy'].n_unique()} species")
-        tables.append(realised(long, name))
-        if name == "realised":
-            long_main = long
-    niche = tables[0]
-    for t in tables[1:]:
-        niche = niche.join(t, on="taxonomy", how="left")
-
-    # fundamental niche per species string
     fundamental = (species_map.join(ogt, on="acc", how="inner").group_by("taxonomy").agg(
         pl.len().alias("n_genomes"),
-        pl.col("ogt_pred").mean(), pl.col("tmin_pred").mean(), pl.col("tmax_pred").mean(),
-        pl.col("ogt_sd").mean().alias("ogt_sd"),
+        pl.col("ogt_pred").mean(), pl.col("tmin_pred").mean(), pl.col("tmax_pred").mean(), pl.col("ogt_sd").mean().alias("ogt_sd"),
         pl.col("ogt_measured").mean(), pl.col("tmin_measured").mean(), pl.col("tmax_measured").mean(),
         pl.col("labelled").any().alias("labelled")))
     niche = niche.join(fundamental, on="taxonomy", how="inner")
-    # measured value wins where we have one
-    niche = niche.with_columns(
+    niche = niche.with_columns(                                      # a measured value wins over the prediction
         pl.coalesce("ogt_measured", "ogt_pred").alias("ogt"), pl.coalesce("tmin_measured", "tmin_pred").alias("tmin"),
         pl.coalesce("tmax_measured", "tmax_pred").alias("tmax"))
+    niche = niche.with_columns((pl.col("tmax") - pl.col("tmin")).alias("fund_breadth"))
 
-    # fraction of a species' abundance found outside its genome-based [Tmin, Tmax] (beyond model error)
     def family_rmse(path):
         m = pl.read_csv(path)
         row = m.filter(pl.col("scheme") == "family")
@@ -97,69 +110,15 @@ def main():
 
     tol_min, tol_max = family_rmse(snakemake.input["metrics_tmin"]), family_rmse(snakemake.input["metrics_tmax"])
     rmse = family_rmse(snakemake.input["metrics_ogt"])
-    logger.info(f"family-CV RMSE: ogt {rmse:.2f}, tmin {tol_min:.2f}, tmax {tol_max:.2f} degC")
+    logger.info(f"family-CV RMSE: ogt {rmse:.2f}, tmin {tol_min:.2f}, tmax {tol_max:.2f}")
     bounds = niche.select("taxonomy", "tmin", "tmax")
     outside = (long_main.join(bounds, on="taxonomy", how="inner").group_by("taxonomy").agg(
         (pl.col("w") * (pl.col("temp") < pl.col("tmin") - tol_min)).sum().alias("_below"),
         (pl.col("w") * (pl.col("temp") > pl.col("tmax") + tol_max)).sum().alias("_above"),
         pl.col("w").sum().alias("_tot")).select(
-        "taxonomy", (pl.col("_below") / pl.col("_tot")).alias("frac_below_tmin"),
-        (pl.col("_above") / pl.col("_tot")).alias("frac_above_tmax")))
-    niche = niche.join(outside, on="taxonomy", how="left")
-
-    niche = niche.with_columns(
-        (pl.col("realised_q50") - pl.col("ogt")).alias("delta_median_ogt"),
-        (pl.col("realised_bp_balanced_mean") - pl.col("ogt")).alias("delta_bp_ogt"),
-        (pl.col("realised_n_samples") >= MIN_SAMPLES).__and__(pl.col("realised_n_bioprojects") >= MIN_BP).alias("supported"),
-        pl.col("taxonomy").str.split(";").list.get(1).str.replace("p__", "").alias("phylum"),
-        pl.col("taxonomy").str.split(";").list.last().str.replace("s__", "").alias("species"))
-
-    # calibration: species with a MEASURED optimum. The offset between where a species is found and its lab
-    # optimum is estimated separately for each realised-niche estimate (primary taxonomic model, alternative
-    # genome-feature model, study-balanced mean) so each is judged against its own baseline.
-    cal = niche.filter(pl.col("supported") & pl.col("ogt_measured").is_not_null())
-    logger.info(f"calibration species: {cal.height}")
-    estimates = {"": "realised_q50", "_alt": "alt_q50", "_bp": "realised_bp_balanced_mean"}
-    stats_ = {}
-    for suffix, col in estimates.items():
-        d = (cal[col] - cal["ogt"]).drop_nulls()
-        med = float(d.median())
-        mad = float((d - med).abs().median()) * 1.4826
-        stats_[suffix] = (med, mad)
-        logger.info(f"offset ({col} - measured OGT): median {med:.2f}, robust SD {mad:.2f}")
-    niche = niche.with_columns(
-        (pl.col("realised_q50") - pl.col("ogt")).alias("delta_median_ogt"),
-        (pl.col("realised_bp_balanced_mean") - pl.col("ogt")).alias("delta_bp_ogt"))
-    for suffix, col in estimates.items():
-        med, mad = stats_[suffix]
-        sd = pl.when(pl.col("ogt_measured").is_not_null()).then(pl.lit(mad)).otherwise((pl.lit(mad) ** 2 + pl.lit(rmse) ** 2).sqrt())
-        niche = niche.with_columns(((pl.col(col) - pl.col("ogt") - med) / sd).alias(f"z_offset{suffix}"))
-    med, mad = stats_[""]
-    niche = niche.with_columns(
-        pl.when(pl.col("ogt_measured").is_not_null()).then(pl.lit(mad)).otherwise((pl.lit(mad) ** 2 + pl.lit(rmse) ** 2).sqrt()).alias("delta_sd"))
-    thr = float(CFG["z_threshold"])
-    # robust disagreement: the primary AND the alternative sample model AND the study-balanced mean all deviate, in the same direction
-    consistent = (pl.col("z_offset").sign() == pl.col("z_offset_alt").sign()) & (pl.col("z_offset").sign() == pl.col("z_offset_bp").sign())
-    niche = niche.with_columns(
-        (pl.col("supported") & (pl.col("z_offset").abs() > thr) & (pl.col("z_offset_alt").abs() > thr) & consistent).alias("disagrees"),
-        (pl.col("supported") & (pl.col("z_offset").abs() > thr)).alias("disagrees_primary_only"),
-        (pl.col("supported") & ((pl.col("frac_below_tmin") > 0.5) | (pl.col("frac_above_tmax") > 0.5))).alias("outside_range"),
-        pl.lit(med).alias("calibration_median"), pl.lit(mad).alias("calibration_sd"))
-
-    sup = niche.filter(pl.col("supported") & pl.col("alt_q50").is_not_null())
-    if sup.height > 10:
-        logger.info(f"primary (taxonomic) vs alternative (genome-feature) sample model, realised median: "
-                    f"Pearson r = {sup.select(pl.corr('realised_q50', 'alt_q50')).item():.3f} over {sup.height} supported species")
-    sub = sup.filter(pl.col("measured_q50").is_not_null())
-    if sub.height > 10:
-        logger.info(f"realised median from MEASURED-temperature samples only vs all samples: "
-                    f"Pearson r = {sub.select(pl.corr('realised_q50', 'measured_q50')).item():.3f} over {sub.height} species")
-
-    os.makedirs(os.path.dirname(snakemake.output["niche"]), exist_ok=True)
-    niche.write_csv(snakemake.output["niche"])
-    logger.info(f"{niche.height} species with both niches; supported {niche['supported'].sum()}; "
-                f"disagree {niche['disagrees'].sum()}; outside range {niche['outside_range'].sum()}")
+        "taxonomy", (pl.col("_below") / pl.col("_tot")).alias("frac_below_tmin"), (pl.col("_above") / pl.col("_tot")).alias("frac_above_tmax")))
+    return niche.join(outside, on="taxonomy", how="left").with_columns(
+        pl.lit(rmse).alias("ogt_family_rmse"), pl.lit(tol_min).alias("tmin_family_rmse"), pl.lit(tol_max).alias("tmax_family_rmse"))
 
 
-if __name__ == "__main__":
-    main()
+main()

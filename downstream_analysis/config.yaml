@@ -39,18 +39,58 @@ downstream_analysis:
     bins: 5                     # equal-count bins of the predicted value for binned (Mondrian) conformal intervals
 
   niche:
-    # sample-level temperature models used for realised niches. The taxonomic model is primary because it does
-    # not use genome features, so it is not circular with the genome-based fundamental niche.
-    temperature_models:
-      primary:     {feature_type: rank_relabund, sub_type: genus, target: temp, model: rf}
-      alternative: {feature_type: genome_spot, sub_type: arithmetic_mean~sqrt_abundance, target: temp, model: rf}
+    # Realised niche = abundance-weighted distribution of a sample-level value over the samples a species occurs in. One block per
+    # variable (results/niche/<variable>/); `fundamental: true` adds the genome-based niche (OGT models) and the calibrated
+    # disagreement analysis, which only exists for temperature. Oxygen / pH can be added here with `fundamental: false`.
+    variables:
+      temp: {target: temp, unit: "\u00b0C", fundamental: true}
+    figure_variable: temp          # variable shown in the niche_* figures and tables
+    # sample-level models. `best` = the strongest model of the target (select_models); the applicability domain and half-widths
+    # come from its applicability analysis. `tax` = genus-abundance forest (no genome features): the circularity comparison.
+    models:
+      tax: {feature_type: rank_relabund, sub_type: genus, model: rf}
+    # variants = <model>_<filter>; the headline feeds the main columns (realised_*), `alternative` the second opinion (alt_*)
+    #   filters: none | artefact (drop degenerate predictions) | strict (artefact + applicability classes below) | soft (artefact + confidence weights)
+    variants: [best_none, best_artefact, best_strict, best_soft, tax_none, tax_artefact, tax_strict, tax_soft]
+    headline: best_strict
+    alternative: tax_strict
+    strict_classes: [confident, borderline]
+    degenerate_min_samples: 20     # identical predictions for this many samples = no sample-specific information
     ogt_features: genome_spot_nucleotide    # model_training ogt.feature_sets entry defining the fundamental niche
     min_relabund: 0.001      # ignore trace occurrences
     min_samples: 20          # a species needs this many samples ...
     min_bioprojects: 3       # ... from at least this many studies to be 'supported'
     z_threshold: 2.0
-    loso_max_samples: 200    # leave-one-species-out: re-predict at most this many samples per species
+    fdr: 0.05                # Benjamini-Hochberg level of the disagreement calls
+    loso_max_samples: 200    # leave-one-species-out (taxonomic model): re-predict at most this many samples per species
     top_n: 25                # rows in the disagreement table
+    # prediction error + study sampling -> confidence intervals of the niche quantiles (scripts/niche_uncertainty.py)
+    uncertainty:
+      n_boot: 100
+      residual_bins: 6        # bins of the predicted value for the leave-one-bioproject-out residual grids
+      group_factor: bioproject
+      seed: 42
+      variants: [headline, alternative]
+    # baseline offset between a species' lab optimum and where it is found (scripts/niche_calibration.py)
+    calibration:
+      offset_model: auto      # auto = best by family-grouped CV | global | phylum | linear | linear_phylum
+      cv_folds: 5
+      cv_repeats: 5
+      min_phylum_species: 5   # phyla with fewer calibration species use the grand offset
+      seed: 42
+    # reliability / sensitivity (scripts/niche_validation.py)
+    validation:
+      split_repeats: 20       # random bioproject halves
+      z_check_species: 1500   # species for which the bootstrap standard errors are checked against split halves
+      z_check_boot: 60
+      thresholds:
+        min_samples: [5, 10, 20, 50, 100]
+        min_bioprojects: [1, 2, 3, 5, 10]
+      seed: 42
+    # enrichment of disagreements (scripts/niche_enrichment.py)
+    enrichment:
+      min_group: 30           # groups (phylum / class / habitat) with fewer supported species are not tested
+      traits: [nt_length~all, total_proteins~all, mean_pi~all, mean_gravy~all, mean_zc~all, mean_thermostable_freq~all, nt_C~all, mean_protein_length~all]
     # can the realised range (q05/q50/q95 of the species' sample temperatures) be predicted from the genome?
     # Run on demand: `snakemake results/niche/range_models_metrics.csv` (not in the default targets)
     range_models:

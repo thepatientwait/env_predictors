@@ -79,6 +79,20 @@ def _inherit(key):
 TEST_SUBSET = get_test_subset(config)     # the same shared switch as model_training: --config test_subset=true
 TARGETS = list(TEST_SUBSET["targets"] if TEST_SUBSET else _inherit("targets"))
 TAIL_TARGETS = [t for t in CFG_TAIL["targets"] if t in TARGETS]
+# realised-niche variables that can be analysed (their target is part of the experiment)
+NICHE_VARS = {v: spec for v, spec in CFG_NICHE["variables"].items() if spec["target"] in TARGETS} if NICHE_ON else {}
+NICHE_ON = NICHE_ON and bool(NICHE_VARS)
+NICHE_FUND_VARS = [v for v, spec in NICHE_VARS.items() if spec.get("fundamental")]
+NICHE_FIG_VAR = CFG_NICHE["figure_variable"]
+NICHE_DIR = "results/niche"
+
+
+def niche_out(name):
+    return f"{NICHE_DIR}/{{variable}}/{name}"
+
+
+NICHE_CSV = niche_out("species_niche.csv")
+NICHE_FIG_CSV = f"{NICHE_DIR}/{NICHE_FIG_VAR}/species_niche.csv"
 GROUP_FACTORS = _inherit("group_factors")
 MODELS = CFG_WORKFLOW["models"]
 TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
@@ -261,7 +275,6 @@ RELABUND_SPP = resolve_env_path(SPECIES_PATHS["relabund"], ENV_ROOT).as_posix()
 OGT_PREDICTIONS = mt_path(MT_PATHS["ogt"]["predictions"]).format(ogt_features=CFG_NICHE["ogt_features"])
 OGT_METRICS = {t: mt_path(MT_PATHS["ogt"]["evaluation_metrics"]).format(ogt_features=CFG_NICHE["ogt_features"], ogt_target=t)
                for t in ("ogt", "tmin", "tmax")}
-NICHE_TEMP_FILES = {k: PRED_PATTERN.format(**m) for k, m in CFG_NICHE["temperature_models"].items()}
 
 HOUSEKEEPING_DIRS = create_housekeeping_dirs(
     path_nodes=DS_PATHS["outputs"],
@@ -1116,7 +1129,7 @@ rule predict_unlabelled:
     wildcard_constraints:
         feature_type = "[^/]+",
         sub_type     = "[^/]+",
-        target       = "|".join(sorted(set(TARGETS) | {m["target"] for m in CFG_NICHE["temperature_models"].values()})),
+        target       = "|".join(TARGETS),
         model        = "|".join(MODELS),
     threads: 8
     retries: CFG_RULE_RESOURCES["predict_unlabelled"]["retries"]
@@ -1441,7 +1454,7 @@ RANGE_TABLES_NEEDED = sorted({t for ts in CFG_NICHE["range_models"]["feature_set
 
 rule niche_annotation_table:
     input:
-        niche       = OUT["niche_csv"],
+        niche       = NICHE_FIG_CSV,
         species_map = SPECIES_MAP,
     output:
         table = "results/niche/annotations/{kind}.csv"
@@ -1465,7 +1478,7 @@ rule niche_annotation_table:
 
 rule realised_range_models:
     input:
-        niche       = OUT["niche_csv"],
+        niche       = NICHE_FIG_CSV,
         species_map = SPECIES_MAP,
         tables      = [RANGE_TABLE_PATHS[t] for t in RANGE_TABLES_NEEDED],
     output:
@@ -1486,22 +1499,87 @@ rule realised_range_models:
         "scripts/realised_range_models.py"
 
 
+# --- realised niche: sample table, species niches, uncertainty -------------------------------------------------------
+# One block of results per variable in results/niche/<variable>/ (config niche.variables). `best` = the strongest sample model of
+# the variable's target (select_models checkpoint), `tax` = genus-abundance forest (circularity comparison).
+def niche_target(wildcards):
+    return NICHE_VARS[wildcards.variable]["target"]
+
+
+def niche_model_spec(which, wildcards):
+    """feature_type / sub_type / target / model of the `best` or `tax` sample model of a niche variable (None while select_models is stale)."""
+    target = niche_target(wildcards)
+    if which == "best":
+        r = top_row(target)
+        return None if r is None else dict(feature_type=r["feature_type"], sub_type=r["sub_type"], target=target, model=r["model"])
+    return {**CFG_NICHE["models"][which], "target": target}
+
+
+def niche_pred(which):
+    def _f(wildcards):
+        spec = niche_model_spec(which, wildcards)
+        return [] if spec is None else PRED_PATTERN.format(**spec)
+    return _f
+
+
+def niche_lobo(which):
+    def _f(wildcards):
+        spec = niche_model_spec(which, wildcards)
+        return [] if spec is None else mt_path(MT_PATHS["logo"]["predictions"]).format(
+            group_factor=CFG_NICHE["uncertainty"]["group_factor"], **spec)
+    return _f
+
+
+def niche_fundamental(path):
+    """Fundamental-niche input of a variable (empty for variables without a genome-based niche)."""
+    return lambda wildcards: path if NICHE_VARS[wildcards.variable].get("fundamental") else []
+
+
+rule niche_samples:
+    input:
+        pred_best     = niche_pred("best"),
+        pred_tax      = niche_pred("tax"),
+        applicability = lambda wildcards: f"{OUT['applicability_dir']}/{niche_target(wildcards)}.csv",
+        metadata      = UP_METADATA,
+    output:
+        samples = niche_out("samples.csv"),
+        funnel  = niche_out("sample_funnel.csv"),
+    params:
+        logfile = "logs/niche_samples/{variable}.log",
+        cfg = CFG_NICHE,
+    wildcard_constraints:
+        variable = "|".join(NICHE_VARS) or "none"
+    threads: 1
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_samples.py"
+
+
+# abundance-weighted niche of every species for every variant (<best|tax>_<none|artefact|strict|soft>); for variables with a
+# genome-based niche (temperature) it also joins the OGT predictions
 rule realised_niche:
     input:
-        species_map  = SPECIES_MAP,
+        samples      = niche_out("samples.csv"),
         relabund     = RELABUND_SPP,
-        ogt          = OGT_PREDICTIONS,
-        metrics_ogt  = OGT_METRICS["ogt"],
-        metrics_tmin = OGT_METRICS["tmin"],
-        metrics_tmax = OGT_METRICS["tmax"],
-        temp_primary = NICHE_TEMP_FILES["primary"],
-        temp_alt     = NICHE_TEMP_FILES["alternative"],
-        metadata     = UP_METADATA,
+        species_map  = niche_fundamental(SPECIES_MAP),
+        ogt          = niche_fundamental(OGT_PREDICTIONS),
+        metrics_ogt  = niche_fundamental(OGT_METRICS["ogt"]),
+        metrics_tmin = niche_fundamental(OGT_METRICS["tmin"]),
+        metrics_tmax = niche_fundamental(OGT_METRICS["tmax"]),
     output:
-        niche = OUT["niche_csv"]
+        niche    = NICHE_CSV,
+        variants = niche_out("variants.csv"),
     params:
-        logfile = "logs/realised_niche.log",
-        cfg = CFG_NICHE
+        logfile = "logs/realised_niche/{variable}.log",
+        cfg = CFG_NICHE,
+        fundamental = lambda wildcards: bool(NICHE_VARS[wildcards.variable].get("fundamental")),
+    wildcard_constraints:
+        variable = "|".join(NICHE_VARS) or "none"
     threads: 4
     retries: rule_resources("predict_unlabelled")["retries"]
     resources:
@@ -1513,12 +1591,38 @@ rule realised_niche:
         "scripts/realised_niche.py"
 
 
+# confidence intervals of the niche quantiles: cluster bootstrap over bioprojects + sample prediction error (leave-one-bioproject-out residuals)
+rule niche_uncertainty:
+    input:
+        samples   = niche_out("samples.csv"),
+        niche     = NICHE_CSV,
+        relabund  = RELABUND_SPP,
+        lobo_best = niche_lobo("best"),
+        lobo_tax  = niche_lobo("tax"),
+    output:
+        intervals = niche_out("intervals.csv"),
+    params:
+        logfile = "logs/niche_uncertainty/{variable}.log",
+        cfg = CFG_NICHE,
+    wildcard_constraints:
+        variable = "|".join(NICHE_VARS) or "none"
+    threads: 8
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = get_runtime("6h", TOTAL_ATTEMPTS),
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_uncertainty.py"
+
+
 # circularity check: remove each species from its own samples and re-predict (taxonomic model, selected genera only)
 rule loso_niche:
     input:
-        model           = mt_path(MT_PATHS["grid_search"]["pickle"]).format(**CFG_NICHE["temperature_models"]["primary"]),
-        train           = mt_path(MT_PATHS["selected_features"]["train"]).format(**CFG_NICHE["temperature_models"]["primary"]),
-        genus_features  = (FEATURES_ROOT / CFG_NICHE["temperature_models"]["primary"]["feature_type"] / (CFG_NICHE["temperature_models"]["primary"]["sub_type"] + ".csv")).as_posix(),
+        model           = mt_path(MT_PATHS["grid_search"]["pickle"]).format(**CFG_NICHE["models"]["tax"], target="temp"),
+        train           = mt_path(MT_PATHS["selected_features"]["train"]).format(**CFG_NICHE["models"]["tax"], target="temp"),
+        genus_features  = (FEATURES_ROOT / CFG_NICHE["models"]["tax"]["feature_type"] / (CFG_NICHE["models"]["tax"]["sub_type"] + ".csv")).as_posix(),
         relabund        = RELABUND_SPP,
     output:
         loso = OUT["loso_csv"]
@@ -1538,7 +1642,7 @@ rule loso_niche:
 
 rule fig_niche:
     input:
-        niche = OUT["niche_csv"]
+        niche = NICHE_FIG_CSV
     output:
         fig_out("niche")
     params:
@@ -1557,7 +1661,7 @@ rule fig_niche:
 
 rule table_niche:
     input:
-        niche = OUT["niche_csv"]
+        niche = NICHE_FIG_CSV
     output:
         table_files("niche_disagreements")
     params:

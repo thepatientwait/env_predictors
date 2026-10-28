@@ -23,7 +23,6 @@ downstream_analysis:
       ogt_conformal_csv: "results/tables/ogt_conformal.csv"
       traits_csv: "results/tables/trait_correlations.csv"
       loso_csv: "results/niche/loso_niche.csv"
-      niche_csv: "results/niche/species_niche.csv"
       gridded_csv: "results/tables/gridded_experiments.csv"
       cv_metrics_csv: "results/tables/cv_metrics.csv"
       logo_metrics_csv: "results/tables/logo_metrics.csv"
