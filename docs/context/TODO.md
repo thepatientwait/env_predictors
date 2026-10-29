@@ -18,7 +18,7 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
       run, but there are no figures for them yet: generalise `fig_niche_filtering|uncertainty|reliability` over variables); oxygen needs the
       facultative/aerotolerant definition and the Zenodo labels for any fundamental comparison. Prediction errors in the bootstrap are drawn independently per
       sample (study-shared errors not captured). Regression dilution of the offset model (calibrated on measured optima, applied to predicted ones) is not corrected.
-- [~] Species-feature recompute (`data_wrangling`, output `outputs/features/species_v2/`): relaunched 2026-10-29 with --keep-going (35/62 batches done); check `python scripts/batch_monitor.py`, failed batches in `logs/dispatch/*.json`; then: When done:
+- [~] Species-feature recompute (`data_wrangling`, output `outputs/features/species_v2/`): 35/62 batches done; USER: relaunch `serpent --keep-going <species_v2/nucleotide.csv> <species_v2/genome_spot.csv>` from data_wrangling/ (27 left, incl. batch 51); check `python scripts/batch_monitor.py`, failed batches in `logs/dispatch/*.json`; then: When done:
       set `species_features.use_version: v1 -> v2` in `data_wrangling/config.yaml`, rerun `sample_wise_features`, then redo
       training and downstream. All current results are provisional (old features, rf only).
 - [ ] Temperature target: train temp models for the full experiment (5 test results exist for the subset), decide on keeping
