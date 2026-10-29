@@ -2,6 +2,9 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-10-29
+- Species-feature run stopped (batch 51 `nucleotide_counts` killed on walltime 3x; no `--keep-going`). Added progress logging + stall watchdog to `nucleotide_counts.py`, relaunched detached with `--keep-going` (27 batches left, 35/62 done before). Log: `data_wrangling/logs/species_rerun_*.out`.
+
 ## 2026-10-28 (niche expansion)
 - First downstream subset run: `fig_hexbin_all_models` failed (IndexError: `panel_labels` ran out of letters at 30 panels once `temp` was included). Fixed: `panel_labels` continues AA, AB...; the hexbin figure labels one letter per row.
 - User reran the subset through model_training; next step is the downstream subset run (`serpent --config test_subset=true`), first real run of the niche pipeline.
