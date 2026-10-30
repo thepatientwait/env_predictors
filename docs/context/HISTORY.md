@@ -3,6 +3,16 @@
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
 ## 2026-10-30
+- Niche rework (user decisions after reviewing the niche walkthrough): `tax` slot replaced by `alt` = top model of the OTHER model group
+  (taxonomy = rank_relabund vs genome; `select_models` writes `top_models_by_group.csv`); `soft` filter and half-width weights removed; `loso_niche` generalised to the top taxonomy rank;
+  `rank_relabund: [phylum, class, order, family, genus]` in `test_subset`. Model selection: new rule `model_coverage` (degenerate share from the feature table, cheap, per feature set x target)
+  -> `score_models` (score x (1 - share), flag above `scoring.degenerate.max_share` 0.02) -> `select_models` never picks flagged models. New niche outputs: `degenerate_diagnostic.csv`
+  (degenerate samples: median 5 species vs 50, Shannon AUC 0.87, none of the 216 genera present: poor feature coverage confirmed), `call_sensitivity.csv` (BH over 36,006 tests makes the flag rule strict:
+  2 flags vs 2,701 without FDR vs 4,431 legacy), `regression_dilution.csv` (offset slope -0.33 on measured vs -0.13 on cross-validated predicted optima; mean abs expected-offset change 0.9 degC).
+  Results layout `results/<analysis>/{tables,figures}` (`figure_analysis` in config.yaml; `scripts/migrate_results_layout.py` moved the existing 199 files). Docs: `docs/terminology.md` (draft),
+  `docs/analyses/{overview,niche,model_selection}.md`, AGENTS.md rule. Tested: unit tests (`tests/test_niche.py`, `test_select_models.py`), niche smoke test (analysis + figures), coverage script on real
+  inputs, score/select scripts on real tables, snakemake dry runs (genus-only subset and `-R score_models`). The 5-rank subset needs `model_training` first (USER).
+- Earlier the same day: `species_subworkflow.jobs` 100 -> 300 and the "snakemake only to test code" rule were committed in d82e871.
 - `species_subworkflow.jobs` 100 -> 300 (cluster jobs per batch; `dispatch_slots` still 5). Corrected MEMORY: the 3 failed 2026-10-29 runs (conda 127, then mqsub python3.9 missing) ran inside the sandbox.
 
 ## 2026-10-29

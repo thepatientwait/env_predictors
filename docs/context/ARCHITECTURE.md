@@ -45,19 +45,19 @@ pickles, LOGO predictions); paths in `paths.yaml`.
 
 ## downstream_analysis (phase 3)
 
-- Collect rules gather upstream metrics (`collect_*`), `score_models`, then **checkpoint `select_models`** -> `results/tables/best_strategy.csv`
-  and `top_models.csv` (best aggregate/weight per feature type, top model per target).
+- Collect rules gather upstream metrics (`collect_*`), `score_models`, then **checkpoint `select_models`** -> `results/model_selection/tables/best_strategy.csv`
+  and `top_models.csv` (best aggregate/weight per feature type, top model per target), `top_models_by_group.csv` (per model group); `model_coverage` (degenerate-share check per feature set and target) feeds `score_models`; models above `scoring.degenerate.max_share` are excluded. Details: `docs/analyses/model_selection.md`.
 - Everything per-target and top-model dependent uses input functions in the snakefile (`top_prediction_files`, `top_importance_files`,
   `top_row`/`ad_input`, `ensemble_members`/`ens_input`) that wait on the checkpoint.
 - Analyses (script = `scripts/<name>.py`): conformal (`conformal_coverage`, `distance_conformal`), `applicability_domain`,
   `predict_unlabelled`, `baselines`, `ensemble_eval`, `feature_ensemble`, `group_models`, `tail_models`, niche (`realised_niche`,
   `loso_niche`, `realised_range_models`), OGT (`ogt_analysis`), `trait_correlations`; each `fig_*` rule has `fig_<name>.py`.
-- Niche (per variable in `niche.variables`, wildcard `{variable}`, files `results/niche/<variable>/`): `niche_samples` (sample table: best vs taxonomic model values, degenerate/domain flags)
+- Niche (per variable in `niche.variables`, wildcard `{variable}`, files `results/niche/tables/<variable>/`): `niche_samples` (sample table: values of the best and the alternative model (top model of the other model group), degenerate/domain flags, models.csv)
   -> `realised_niche` (all variants + fundamental niche) -> `niche_uncertainty` (bootstrap) -> `niche_calibration` (temperature only: expected offset, calls) ->
   `niche_validation` / `niche_enrichment` / `realised_range_models`; shared code `scripts/common/niche.py`; figures `niche*` read `niche.figure_variable`. `niche_pred`/`niche_lobo`
-  input functions resolve the strongest model through `top_row` (select_models checkpoint). Details: `docs/analysis_steps.md` section 8.
+  input functions resolve the models through `top_row` / `top_group_row` (select_models checkpoint, `top_models_by_group.csv`). Extra niche rules: `niche_regression_dilution`, `niche_degenerate_diagnostic`; `call_sensitivity.csv`. Details: `docs/analyses/niche.md`.
 - Figures: `{style}` wildcard (`print`, duotone) x `{ext}` (png/pdf/svg); styles in `styles/`, shared code in `scripts/common/`
-  (io, naming, stats, plotting). Outputs under `results/{tables,figures,predictions,ensemble,group_models,tail_models,niche,applicability,manifest}`.
+  (io, naming, stats, plotting). Outputs under `results/<analysis>/{tables,figures}` (analyses: model_selection, conformal, applicability, predictions, ensemble, group_models, tail_models, ogt, gridded, niche; figure -> analysis map = `figure_analysis` in `config.yaml`; publication tables together in `results/publication/tables`; `results/predictions/<ft>/` and `results/manifest/` unchanged). Old layouts: `scripts/migrate_results_layout.py`.
 - `write_manifest.py` records provenance. Optional switches in `config.yaml`: `workflow.gridded|ogt|niche`.
 
 ## Conventions
