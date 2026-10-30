@@ -1,6 +1,6 @@
 """Does training on gridded (climatology / model) labels help predict *measured* values?
 
-For one (feature set, target, model) the same random forest (hyper-parameters from the grid search) is
+For one (feature set, target, model) the same model (type and hyper-parameters from the grid search) is
 trained on four label pools and evaluated on the same MEASURED held-out test samples:
 
   measured_only          measured training partition (the standard model)
@@ -16,8 +16,8 @@ import os
 import numpy as np
 import polars as pl
 import yaml
-from sklearn.ensemble import RandomForestRegressor
 
+import model_zoo
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -26,6 +26,7 @@ TRAIN, TEST = snakemake.input["train"], snakemake.input["test"]
 FEATURES_CSV, METADATA, HYPER = snakemake.input["features"], snakemake.input["metadata"], snakemake.input["hyperparams"]
 CFG = snakemake.params["cfg"]
 TARGET = snakemake.wildcards["target"]
+MODEL = snakemake.wildcards["model"]
 THREADS = snakemake.threads
 OUT_METRICS, OUT_PRED = snakemake.output["metrics"], snakemake.output["predictions"]
 
@@ -54,8 +55,11 @@ def stream_rows(path, wanted, columns):
     return pl.DataFrame(np.array(rows, dtype=np.float32), schema=columns).with_columns(pl.Series("acc", accs)).select(["acc"] + columns)
 
 
-def forest(params):
-    return RandomForestRegressor(**params, random_state=int(CFG["seed"]), n_jobs=int(THREADS))
+def make_model(params):
+    """A fresh model of the wildcard's type with the tuned hyper-parameters (seed and threads where the type has them)."""
+    est = model_zoo.build(MODEL, **params)
+    extra = {k: v for k, v in (("random_state", int(CFG["seed"])), ("n_jobs", int(THREADS))) if k in est.get_params()}
+    return est.set_params(**extra)
 
 
 def main():
@@ -91,7 +95,7 @@ def main():
     }
     rows, preds = [], []
     for name, (X, y) in experiments.items():
-        model = forest(params).fit(X, y)
+        model = make_model(params).fit(X, y)
         p = model.predict(X_test)
         rows.append({"experiment": name, "n_train": len(y), "n_measured_train": len(y_meas) if "measured" in name else 0,
                      "n_gridded_train": grid.height if "gridded" in name else 0, "n_test": len(y_test),

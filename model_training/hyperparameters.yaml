@@ -53,12 +53,37 @@ gb:
     - 0.8
     # - 0.9
     # - 1.0
-# en:
-#   alpha:
-#     - 0.1
-#     - 0.5
-#     - 1.0
-#   l1_ratio:
-#     - 0.1
-#     - 0.5
-#     - 1.0
+# linear models and the MLP run behind median imputation + standardisation (scripts/training/model_zoo.py); the names below are the
+# natural ones (the zoo addresses them as model__<name> in the pipeline). A best value at the edge of a grid means the grid should be widened.
+ridge:
+  alpha:                    # L2 penalty strength on standardised features; wide log grid (thousands of correlated features)
+    - 0.001
+    - 0.01
+    - 0.1
+    - 1
+    - 10
+    - 100
+    - 1000
+    - 10000
+en:
+  alpha:
+    - 0.0001
+    - 0.001
+    - 0.01
+    - 0.1
+    - 1.0
+  l1_ratio:                 # 1 = lasso, 0 = ridge
+    - 0.1
+    - 0.5
+    - 0.9
+mlp:
+  hidden_layer_sizes:
+    - [64]
+    - [128, 64]
+  alpha:                    # L2 penalty
+    - 0.0001
+    - 0.01
+    - 1.0
+  learning_rate_init:
+    - 0.001
+    - 0.01

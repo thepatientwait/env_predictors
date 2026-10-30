@@ -27,6 +27,7 @@ from split_data import group_stratified_train_test_split
 # logging
 # -------
 from log_config import configure_logger
+import model_zoo
 
 script_name = os.path.splitext(os.path.basename(__file__))[0]
 wildcards   = str(snakemake.wildcards)
@@ -222,22 +223,12 @@ def get_model(
     BaseEstimator: An instance of the specified model.
     """
 
-    MODEL_CLASSES = {
-        'rf'  : ('sklearn.ensemble',        'RandomForestRegressor'),
-        'gb'  : ('sklearn.ensemble',        'GradientBoostingRegressor'),
-        'mlp' : ('sklearn.neural_network',  'MLPRegressor')
-    }
-
-    module_name, class_name = MODEL_CLASSES[model_name]
-    module                  = import_module(module_name)
-    ModelClass              = getattr(module, class_name)
-
     # load hyperparameters from YAML file
     with open(BEST_PARAMS, 'r') as f:
         hyperparams = yaml.safe_load(f)
 
-    # initialize model with best hyperparameters
-    model                   = ModelClass().set_params(**hyperparams)
+    # initialize model with best hyperparameters (names as saved by cv_grid_search, already addressed for the model type)
+    model                   = model_zoo.build(model_name, **hyperparams)
 
     return model
 
@@ -302,7 +293,7 @@ def get_important_features(
     """
 
     # Get the feature importances from the model
-    feature_importances = model.feature_importances_
+    feature_importances = model_zoo.feature_importance(model)
 
     # Create a DataFrame of the feature importances
     feature_importances_df = (

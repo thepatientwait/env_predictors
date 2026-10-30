@@ -26,6 +26,7 @@ import numpy as np
 # logging
 # -------
 from log_config import configure_logger
+import model_zoo
 
 script_name = os.path.splitext(os.path.basename(__file__))[0]
 wildcards   = str(snakemake.wildcards)
@@ -46,7 +47,7 @@ PREDICTIONS     = snakemake.output['predictions']
 VALIDATION_RESULTS = snakemake.output.get('validation_results')
 VALIDATION_METRICS = snakemake.output.get('validation_metrics')
 
-PARAMS          = snakemake.config[MODEL]
+PARAMS          = model_zoo.prefix_params(MODEL, snakemake.config[MODEL])
 
 TARGET          = snakemake.wildcards.get('target', '')
 FEATURE_TYPE    = snakemake.wildcards.get('feature_type', '')
@@ -89,18 +90,7 @@ def get_model(
     Returns:
     BaseEstimator: An instance of the specified model.
     """
-    model_classes = {
-        'rf'  : ('sklearn.ensemble',        'RandomForestRegressor'),
-        'gb'  : ('sklearn.ensemble',        'GradientBoostingRegressor'),
-        'en'  : ('sklearn.linear_model',    'ElasticNet'),
-        'mlp' : ('sklearn.neural_network',  'MLPRegressor')
-    }
-
-    module_name, class_name     = model_classes[model_name]
-    module                      = import_module(module_name)
-    ModelClass                  = getattr(module, class_name)
-
-    return ModelClass()
+    return model_zoo.build(model_name)
 
 def get_sample_weights(
     y:              pl.Series

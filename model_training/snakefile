@@ -99,7 +99,6 @@ OGT_PREDICT_SETS = [s for s, tables in OGT_SETS.items() if not (set(tables) & AN
 with open(resolve_local_path("hyperparameters.yaml", LOCAL_ROOT), "r", encoding="utf-8") as handle:
     HYPERPARAMS = yaml.safe_load(handle)
 
-MODEL_NAMES = list(HYPERPARAMS.keys())[0:1]
 
 
 # resources
@@ -125,6 +124,12 @@ HOUSEKEEPING_DIRS = create_housekeeping_dirs(
 # get feature sets
 # ----------------
 TEST_SUBSET = get_test_subset(config)
+
+# model types: workflow.models of config.yaml (the shared test_subset can pin fewer); each needs a block in hyperparameters.yaml
+MODEL_NAMES = list(TEST_SUBSET["models"] if TEST_SUBSET and TEST_SUBSET.get("models") else CFG_WORKFLOW["models"])
+_missing = [m for m in MODEL_NAMES if m not in HYPERPARAMS]
+if _missing:
+    raise ValueError(f"models without a hyperparameters.yaml block: {_missing}")
 FEATURE_SETS = discover_feature_sets(
     FEATURES_ROOT, TEST_SUBSET["feature_sets"] if TEST_SUBSET else CFG_WORKFLOW.get("feature_sets", "all"))
 FEATURE_FILE_TYPES    = [t for t, _ in FEATURE_SETS]

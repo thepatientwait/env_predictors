@@ -4,6 +4,8 @@ Feature selection (Boruta), cross-validated grid search, leave-one-group-out (LO
 ensembles, diagnostic figures, and (below) species-level temperature models and gridded-label experiments.
 Final results, model comparison and publication figures live in `../downstream_analysis`.
 
+Model types (`workflow.models` in `config.yaml`, built by `scripts/training/model_zoo.py`, tuning grids in `hyperparameters.yaml`): random forest `rf`, gradient boosting `gb`, ridge regression `ridge`, elastic net `en`, neural network `mlp`. The linear models and the MLP run behind median imputation and standardisation. The shared `test_subset` uses `rf` and `ridge`. `model_zoo.py` is copied into `scripts/analysis`, `scripts/gridded` and `downstream_analysis/scripts/common` (scripts of one rule group see only their own directory); `tests/test_model_zoo.py` checks the copies. Details: `../docs/analyses/features_and_models.md`.
+
 Run with `pixi run --frozen snakemake -c8` from this directory (see the top-level README for environments).
 By default every target and every feature table on disk is modelled. `--config test_subset=true` (definition in `../paths.shared.yaml`) restricts this to a few pinned combinations for quick tests.
 

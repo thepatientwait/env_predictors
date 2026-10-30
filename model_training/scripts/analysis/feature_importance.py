@@ -21,6 +21,7 @@ from sklearn.base import BaseEstimator
 # logging
 # -------
 from log_config import configure_logger
+import model_zoo
 
 script_name = os.path.splitext(os.path.basename(__file__))[0]
 wildcards   = str(snakemake.wildcards)
@@ -62,7 +63,7 @@ def get_important_features(
     pl.DataFrame:               The top 10 important features.
     """
     # Get the feature importances from the model
-    feature_importances = model.feature_importances_
+    feature_importances = model_zoo.feature_importance(model)
 
     logger.debug(f"Feature importances: {feature_importances}")
     logger.debug(f"Features: {features}")

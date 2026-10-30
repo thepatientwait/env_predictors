@@ -9,6 +9,8 @@ model_training:
     # which feature sets (sub-types) enter the workflow: "all" discovers every
     # <feature_type>/<sub_type>.csv; a mapping pins specific sub-types per type.
     feature_sets: all
+    # sample-level model types (scripts/training/model_zoo.py; each needs a block in hyperparameters.yaml). The shared test_subset can pin fewer.
+    models: [rf, gb, ridge, en, mlp]
     group_factors:
       - domain
       # - realm
