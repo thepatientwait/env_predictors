@@ -17,6 +17,19 @@ downstream_analysis:
     taxonomic_feature_types:
       - rank_relabund
 
+  # which analysis (= results/<analysis>/figures/) each figure belongs to; every figure rule must be listed
+  figure_analysis:
+    model_selection: [model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, validation_ladder]
+    conformal: [conformal, conformal_bins]
+    applicability: [applicability, distance_conformal]
+    predictions: [prediction_distributions, latitude_relationship, temporal_trend, prediction_maps, error_analysis, importances]
+    ensemble: [ensemble, ensemble_predictions, feature_ensemble]
+    group_models: [group_models]
+    tail_models: [tail_models]
+    ogt: [ogt, ogt_detail, traits]
+    gridded: [gridded_experiments]
+    niche: [niche, niche_calibration, niche_filtering, niche_uncertainty, niche_reliability, niche_breadth, niche_enrichment, niche_range_models]
+
   scoring:
     # combined score = (test R2 + mean LOGO R2) / 2, LOGO R2 averaged over the factors below
     logo_exclude_factors:
@@ -31,6 +44,18 @@ downstream_analysis:
     feature_penalty:
       enabled: false
       alpha: 0.05
+    # degenerate predictions: a model whose selected features are all absent in many samples predicts one constant for them (e.g. the genus
+    # model for samples without any of its genera). `model_coverage` measures this from the feature table (input check), so every
+    # candidate model can be checked: share = unlabelled samples whose selected-feature row is empty or identical to >= min_samples others.
+    # Models above max_share are excluded from the choice of best strategy / top model; the others are scored as score * (1 - share).
+    degenerate:
+      min_samples: 20
+      max_share: 0.02
+      penalty: true
+    # model groups for the niche comparison: feature types of the 'taxonomy' group use only taxonomic abundance (no genome features);
+    # every other feature type is the 'genome' group. select_models also writes the top model of each group (top_models_by_group.csv).
+    model_groups:
+      taxonomy: [rank_relabund]
 
   conformal:
     levels: [0.8, 0.9, 0.95]
@@ -49,15 +74,15 @@ downstream_analysis:
       # oxy: {target: oxy, unit: "umol/kg", fundamental: false}
       # ph:  {target: ph, unit: "pH", fundamental: false}
     figure_variable: temp          # variable shown in the niche_* figures and tables
-    # sample-level models. `best` = the strongest model of the target (select_models); the applicability domain and half-widths
-    # come from its applicability analysis. `tax` = genus-abundance forest (no genome features): the circularity comparison.
-    models:
-      tax: {feature_type: rank_relabund, sub_type: genus, model: rf}
+    # sample-level models. `best` = the strongest model of the target (select_models); the applicability domain classes come from its
+    # applicability analysis. `alt` = the comparison model: the top model of the model group `best` is NOT in (scoring.model_groups):
+    # the best taxonomy model (rank_relabund, no genome features) when best uses genome features, otherwise the best genome model. Comparing
+    # niches built from the two tests whether the (possible) circularity between genome-feature predictions and genome-based niches matters.
     # variants = <model>_<filter>; the headline feeds the main columns (realised_*), `alternative` the second opinion (alt_*)
-    #   filters: none | artefact (drop degenerate predictions) | strict (artefact + applicability classes below) | soft (artefact + confidence weights)
-    variants: [best_none, best_artefact, best_strict, best_soft, tax_none, tax_artefact, tax_strict, tax_soft]
+    #   filters: none | artefact (drop degenerate predictions) | strict (artefact + applicability classes below)
+    variants: [best_none, best_artefact, best_strict, alt_none, alt_artefact, alt_strict]
     headline: best_strict
-    alternative: tax_strict
+    alternative: alt_strict
     strict_classes: [confident, borderline]
     degenerate_min_samples: 20     # identical predictions for this many samples = no sample-specific information
     ogt_features: genome_spot_nucleotide    # model_training ogt.feature_sets entry defining the fundamental niche

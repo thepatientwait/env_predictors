@@ -1,9 +1,9 @@
 """Leave-one-species-out check of the realised niche (circularity of sample temperature predictions).
 
-The taxonomic temperature model takes genus relative abundances as features, so a species contributes to
-the prediction of the very samples used to describe its niche. Only species whose genus is among the
-model's *selected* features can do so. For those species we remove the species from every sample it
-occurs in (genus feature -= species relative abundance), re-predict with the same fitted model, and report
+The taxonomic temperature model (the top rank_relabund model; its rank is `params.rank`, genus by default) takes relative
+abundances of taxa as features, so a species contributes to the prediction of the very samples used to describe its niche.
+Only species whose taxon at that rank is among the model's *selected* features can do so. For those species we remove the
+species from every sample it occurs in (taxon feature -= species relative abundance), re-predict with the same fitted model, and report
 how much the species' realised temperature niche moves. A small shift means the niche is not an artefact of
 the species predicting its own samples.
 
@@ -21,6 +21,8 @@ from log_config import configure_logger
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
 
 CFG = snakemake.params["cfg"]
+RANK_LETTER = {"phylum": "p", "class": "c", "order": "o", "family": "f", "genus": "g"}
+RANK = RANK_LETTER[snakemake.params["rank"]]
 THREADS = int(snakemake.threads)
 
 
@@ -41,7 +43,7 @@ def main():
     genus_index = {g: i for i, g in enumerate(features)}
 
     rel = (pl.scan_csv(snakemake.input["relabund"]).filter(pl.col("relabund") >= float(CFG["min_relabund"]))
-           .with_columns(pl.col("taxonomy").str.replace(r";s__.*$", "").alias("genus"))
+           .with_columns(pl.col("taxonomy").str.extract(rf"^(.*?(?:^|;){RANK}__[^;]*)", 1).alias("genus"))   # taxon of the model's rank
            .filter(pl.col("genus").is_in(features)).collect())
     counts = rel.group_by("taxonomy").len().filter(pl.col("len") >= int(CFG["min_samples"]))
     rel = rel.join(counts.select("taxonomy"), on="taxonomy", how="semi")

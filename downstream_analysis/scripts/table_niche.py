@@ -18,7 +18,7 @@ out = top.select(
     fmt("realised_q50", "h_q50_lo", "h_q50_hi").alias("Realised median (95% CI)"),
     pl.col("realised_q05").alias("Realised 5%"), pl.col("realised_q95").alias("Realised 95%"),
     pl.col("tmin").alias("Tmin"), pl.col("ogt").alias("Topt"), pl.col("tmax").alias("Tmax"),
-    pl.col("z_offset").alias("z"), pl.col("z_offset_alt").alias("z (taxonomic)"), pl.col("q_offset").alias("FDR q"),
+    pl.col("z_offset").alias("z"), pl.col("z_offset_alt").alias("z (alternative model)"), pl.col("q_offset").alias("FDR q"),
     pl.when(pl.col("ogt_is_measured")).then(pl.lit("measured")).otherwise(pl.lit("predicted")).alias("Optimum"))
 write_table(out, snakemake.params["stem"],
             "Species whose realised temperature niche (abundance-weighted sample temperatures, bootstrap 95% CI of the median) departs most from the "

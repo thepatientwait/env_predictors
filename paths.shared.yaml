@@ -11,7 +11,7 @@ shared:
       genome_spot: arithmetic_mean~sqrt_abundance
       kegg: geometric_mean~abundance
       nucleotide: geometric_mean~abundance
-      rank_relabund: genus
+      rank_relabund: [phylum, class, order, family, genus]
   paths:
     model_training:
       metadata:

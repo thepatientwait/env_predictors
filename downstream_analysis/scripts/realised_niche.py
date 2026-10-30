@@ -2,7 +2,7 @@
 
 Realised niche: for each species (SingleM/Sandpiper species string) the abundance-weighted distribution (q05 ... q95, mean,
 study-balanced mean) of the value of the samples it occurs in. Which samples and which sample model are used is a *variant*
-(`<best|tax>_<none|artefact|strict|soft>`, see niche_samples.py / common/niche.py); all variants of `niche.variants` are written
+(`<best|alt>_<none|artefact|strict>`, see niche_samples.py / common/niche.py); all variants of `niche.variants` are written
 to variants.csv (long format), the headline variant feeds the main columns `realised_*`, the alternative `alt_*`, and
 `measured_*` uses measured labels only.
 

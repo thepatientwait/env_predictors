@@ -7,10 +7,11 @@ and only reads its outputs; nothing here trains a model.
 
 | Endpoint | Path |
 | --- | --- |
-| Figures: `print` (PDF, SVG, PNG) and `duotone` (slides, PNG) | `results/figures/<style>/{model_selection, hexbin_top_models, hexbin_all_models, label_distributions, logo_by_factor, prediction_distributions, latitude_relationship, temporal_trend, prediction_maps}.*` |
-| Publication tables (CSV + LaTeX booktabs) | `results/tables/publication/{model_performance, model_ranking, dataset_summary, logo_by_factor, prediction_summary, latitude_stats, temporal_trend}.{csv,tex}` |
+| Layout | `results/<analysis>/{tables,figures}` (analyses: model_selection, conformal, applicability, predictions, ensemble, group_models, tail_models, ogt, gridded, niche); the analysis of each figure is `figure_analysis` in `config.yaml`. Results from before 2026-10-30 are moved with `python scripts/migrate_results_layout.py --apply` |
+| Figures: `print` (PDF, SVG, PNG) and `duotone` (slides, PNG) | `results/<analysis>/figures/<style>/<name>.*` (e.g. `results/model_selection/figures/print/model_selection.pdf`) |
+| Publication tables (CSV + LaTeX booktabs) | `results/publication/tables/{model_performance, model_ranking, dataset_summary, logo_by_factor, prediction_summary, latitude_stats, temporal_trend}.{csv,tex}` |
 | Predictions for unlabelled samples | `results/predictions/<feature_type>/<sub_type>~<target>~<model>.csv` (`acc, value, real_or_pred`) |
-| Analysis tables | `results/tables/{inventory, test_metrics, logo_metrics, model_scores, best_strategy, top_models}.csv` |
+| Analysis tables | `results/model_selection/tables/{inventory, test_metrics, logo_metrics, model_scores, best_strategy, top_models, top_models_by_group}.csv`, `results/model_selection/tables/coverage/` |
 | Provenance (git commit, config, SHA-256 of inputs and outputs) | `results/manifest/run_manifest.json` |
 
 ## Pipeline
@@ -34,7 +35,8 @@ inventory ─┬─ collect_test_metrics ─┐
   samples and predicts every unlabelled one, reading only the selected feature columns of the
   multi-GB sample table. `select_models` is a checkpoint, so only the top model of each target
   is predicted. It logs the correlation with the train-only pickle as a sanity check.
-- `select_models`: best (aggregate, weight) per feature type, then the top model per target
+- `model_coverage`: share of unlabelled samples with an empty or identical selected-feature row (degenerate predictions) per feature set and target; `score_models` excludes models above `scoring.degenerate.max_share` and scales the score by 1 - share (`docs/analyses/model_selection.md`)
+- `select_models`: best (aggregate, weight) per feature type, then the top model per target and per model group (taxonomy / genome)
   (`scoring.top_model_exclude_feature_types`, empty by default so eggNOG competes).
 
 ## Configuration
@@ -62,7 +64,7 @@ layer in `assets/natural_earth/`, public domain), so they need neither cartopy n
 
 ## Styles and train CV
 
-- Every figure is built once per style (`results/figures/<style>/<name>.<ext>`, one job per file).
+- Every figure is built once per style (`results/<analysis>/figures/<style>/<name>.<ext>`, one job per file).
   Styles, widths and formats are set under `visualization.styles` in `config.yaml`; colours the scripts
   choose themselves come from the theme dict in `scripts/common/plotting.py`.
 - "Train (10-fold CV)" comes from `model_training/grid_search/*.csv` (random k-fold on the training
@@ -83,7 +85,7 @@ interval **provided they behave like the calibration samples** (exchangeability)
 | per-domain quantiles (Mondrian) | test | does conditioning on domain help? |
 | leave-one-group-out (LOGO) | unseen groups, test | group-aware calibration restores coverage (wider intervals) |
 
-The table is `results/tables/conformal_coverage.csv` (levels 0.8/0.9/0.95); `fig_conformal` plots coverage
+The table is `results/conformal/tables/conformal_coverage.csv` (levels 0.8/0.9/0.95); `fig_conformal` plots coverage
 and width at the headline level. Interval width is also a second, more honest ranking of feature sets than
 R2. Not implemented yet: locally-weighted intervals (width scaled by the forest's tree spread) and
 covariate-shift-weighted calibration for the unlabelled-sample predictions.
@@ -98,16 +100,16 @@ covariate-shift-weighted calibration for the unlabelled-sample predictions.
   `model_training/results/gridded/*`): effect of training on climatology/model labels, and how well those labels
   agree with measurements.
 - **Niche analysis** (`workflow.niche: true`; temperature also needs the OGT outputs of `model_training`; full description in
-  `docs/analysis_steps.md` section 8). Results are written per variable to `results/niche/<variable>/` (`niche.variables` in `config.yaml`;
+  `docs/analyses/niche.md`). Results are written per variable to `results/niche/tables/<variable>/` (`niche.variables` in `config.yaml`;
   temperature is the only variable switched on, oxygen and pH can be added with `fundamental: false`).
-  `niche_samples` builds the sample table (strongest model `best` and the genus-abundance model `tax`, degenerate-prediction and
-  applicability-domain flags); `realised_niche` the abundance-weighted niche of every species for every variant (`best|tax` x
-  `none|artefact|strict|soft`) and the genome-based niche; `niche_uncertainty` bootstrap intervals (studies + sample prediction error);
+  `niche_samples` builds the sample table (the best model `best` and the alternative model `alt` = top model of the other model group, taxonomy vs genome features; degenerate-prediction and
+  applicability-domain flags); `realised_niche` the abundance-weighted niche of every species for every variant (`best|alt` x
+  `none|artefact|strict`) and the genome-based niche; `niche_uncertainty` bootstrap intervals (studies + sample prediction error);
   `niche_calibration` the cross-validated expected offset and the FDR-controlled disagreement calls; `niche_validation`,
   `niche_enrichment` and the `realised_range_models` the checks and follow-ups. Figures: `niche`, `niche_calibration`,
   `niche_filtering`, `niche_uncertainty`, `niche_reliability`, `niche_breadth`, `niche_enrichment`, `niche_range_models`; tables
   `niche_disagreements`, `niche_calibration`, `niche_variants`, `niche_enrichment`. `loso_niche` removes each species from its own samples
-  and re-predicts (taxonomic model) as a circularity check. Quick test of the scripts without snakemake: `tests/smoke_niche.py`.
+  and re-predicts (top taxonomy model) as a circularity check. `niche_regression_dilution` refits the offset on cross-validated predicted optima; `niche_degenerate_diagnostic` compares degenerate and other predictions; `call_sensitivity.csv` shows which part of the flag rule is strict. Quick test of the scripts without snakemake: `tests/smoke_niche.py`.
 
 ## Caveats for interpreting the prediction figures
 

@@ -20,7 +20,8 @@ agree in sign and exceed the z threshold. The original rule (global offset, no s
 `disagrees_legacy` for comparison.
 
 Outputs: calls.csv (supported species), calibration_models.csv (CV comparison), calibration_fit.csv (selected model, coefficients, tau),
-offsets_phylum.csv, calibration_points.csv (calibration species with cross-validated offsets), call_comparison.csv (legacy vs new).
+offsets_phylum.csv, calibration_points.csv (calibration species with cross-validated offsets), call_comparison.csv (legacy vs new),
+call_sensitivity.csv (how many species are flagged when one ingredient of the rule is changed or removed: shows which part makes the rule strict).
 """
 import os
 
@@ -164,7 +165,7 @@ def main():
 
     # ---- fit the selected model and score every supported species, for each of the three estimates -----------------------------------
     fit_rows, out_cols = [], []
-    legacy_flags = {}
+    legacy_flags, parts = {}, {}
     for suffix, (col, variant, stat) in ESTIMATES.items():
         tag = "h" if suffix != "_alt" else "a"
         est = df[col].to_numpy()
@@ -184,6 +185,7 @@ def main():
         sd0 = np.where(is_meas, mad0, np.sqrt(mad0 ** 2 + rmse_ogt ** 2))
         z0 = (d_all - med0) / sd0
         legacy_flags[suffix] = z0
+        parts[suffix] = dict(d=d_all, mu=mu, se=se, tau2=tau2, med0=med0)
         df = df.with_columns(pl.Series(f"offset_expected{suffix}", mu), pl.Series(f"offset_sd{suffix}", sd), pl.Series(f"z_offset{suffix}", z),
                              pl.Series(f"z_legacy{suffix}", z0))
         fit_rows.append({"estimate": col, "model": selected, "n_cal": int(ok_cal.sum()), "intercept": info["intercept"], "slope": info["slope"],
@@ -221,6 +223,42 @@ def main():
         comp.append({"subset": label, "n_species": int(m.sum()), "legacy": int((legacy & m).sum()), "new": int((new & m).sum()),
                      "both": int((legacy & new & m).sum()), "legacy_only": int((legacy & ~new & m).sum()), "new_only": int((~legacy & new & m).sum())})
 
+    # ---- where does the strictness come from? flags under modified versions of the rule ---------------------------------------------------
+    def zs(suffix, mu=None, tau2=None, se=True, rmse=True):
+        c = parts[suffix]
+        var = (c["tau2"] if tau2 is None else tau2) + (c["se"] ** 2 if se else 0.0) + (np.where(is_meas, 0.0, rmse_ogt ** 2) if rmse else 0.0)
+        return (c["d"] - (c["mu"] if mu is None else mu)) / np.sqrt(var)
+
+    def rule(zz, fdr=True, confirm=True):
+        z1, z2, z3 = zz
+        qq = N.bh_fdr(np.where(np.isfinite(z1), two_sided_p(z1), np.nan))
+        first = (qq < FDR) if fdr else (np.abs(z1) > THR)
+        agree = (np.abs(z2) > THR) & (np.abs(z3) > THR) & (np.sign(z1) == np.sign(z2)) & (np.sign(z1) == np.sign(z3)) if confirm else True
+        return first & agree
+
+    sfx = ("", "_alt", "_bp")
+    glob_mu = {k: np.full(len(ogt), parts[k]["med0"]) for k in sfx}
+    scen = {
+        "current rule": rule([zs(k) for k in sfx]),
+        "no confirmation by the alternative variant and study-balanced mean": rule([zs(k) for k in sfx], confirm=False),
+        "no FDR control (|z| > threshold on headline)": rule([zs(k) for k in sfx], fdr=False),
+        "no FDR control and no confirmation": rule([zs(k) for k in sfx], fdr=False, confirm=False),
+        "single offset instead of the selected offset model": rule([zs(k, mu=glob_mu[k]) for k in sfx]),
+        "without OGT model error in the denominator": rule([zs(k, rmse=False) for k in sfx]),
+        "without niche SE in the denominator": rule([zs(k, se=False) for k in sfx]),
+        "spread (tau) only in the denominator": rule([zs(k, se=False, rmse=False) for k in sfx]),
+        "single offset, spread only": rule([zs(k, mu=glob_mu[k], se=False, rmse=False) for k in sfx]),
+        "legacy rule": legacy,
+    }
+    z_cur = zs("")
+    sens = []
+    for name, flag in scen.items():
+        sens.append({"scenario": name, "n_flagged": int(flag.sum()), "n_colder": int((flag & (z_cur < 0)).sum()), "n_warmer": int((flag & (z_cur > 0)).sum()),
+                     "n_measured_optimum": int((flag & is_meas).sum()), "n_predicted_optimum": int((flag & ~is_meas).sum()),
+                     "share_of_species": float(flag.mean())})
+        logger.info(f"scenario {name}: {sens[-1]['n_flagged']} flagged")
+    sens = pl.DataFrame(sens)
+
     # ---- outputs --------------------------------------------------------------------------------------------------------------------------
     d = os.path.dirname(snakemake.output["calls"])
     os.makedirs(d, exist_ok=True)
@@ -235,6 +273,7 @@ def main():
     models.write_csv(snakemake.output["models"])
     pl.DataFrame(fit_rows).write_csv(snakemake.output["fit"])
     pl.DataFrame(comp).write_csv(snakemake.output["comparison"])
+    sens.write_csv(snakemake.output["sensitivity"])
 
     # phylum offsets of the selected model (headline estimate)
     cal = df.filter(pl.Series(headline_mask))        # same rows (and order) as the cross-validated predictions

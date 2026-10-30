@@ -84,7 +84,7 @@ NICHE_VARS = {v: spec for v, spec in CFG_NICHE["variables"].items() if spec["tar
 NICHE_ON = NICHE_ON and bool(NICHE_VARS)
 NICHE_FUND_VARS = [v for v, spec in NICHE_VARS.items() if spec.get("fundamental")]
 NICHE_FIG_VAR = CFG_NICHE["figure_variable"]
-NICHE_DIR = "results/niche"
+NICHE_DIR = "results/niche/tables"
 
 
 def niche_out(name):
@@ -129,11 +129,14 @@ GRIDDED_COMBOS = [c for c in COMBOS if c["target"] in MT_CFG["gridded"]["targets
 UP_GRIDDED = _upstream("metrics", GRIDDED_COMBOS, "gridded") if GRIDDED_ON else []
 UP_TRAIN = _upstream("train", COMBOS, "selected_features")
 UP_TEST_SEL = _upstream("test", COMBOS, "selected_features")
+# one coverage table per feature set and target (models of different algorithms share the inputs)
+COVERAGE_KEYS = [dict(feature_type=ft, sub_type=st, target=tg) for ft, st in FEATURE_SETS for tg in TARGETS]
 UP_METADATA = resolve_env_path(SHARED_MT["metadata"]["fully_wrangled"], ENV_ROOT).as_posix()
 
 # outputs
 OUT = dict(PATHS_OUT)  # relative to this directory
-FIG_DIR = OUT["figures_dir"]
+# analysis (= results sub-directory) of every figure: results/<analysis>/figures/<style>/<name>.<ext> (config.yaml: figure_analysis)
+FIG_ANALYSIS = {name: analysis for analysis, names in DS_CFG["figure_analysis"].items() for name in names}
 PUB_TABLE_DIR = OUT["publication_tables_dir"]
 STYLES = list(CFG_VIS["styles"])
 
@@ -169,18 +172,15 @@ PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridde
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
 
-# figure files: results/figures/<style>/<name>.<ext>, one job per file
-FIG_PATTERN = f"{FIG_DIR}/{{style}}/{{name}}.{{ext}}"
-
-
+# figure files: results/<analysis>/figures/<style>/<name>.<ext>, one job per file
 def fig_out(name):
     """Output pattern (style and ext are wildcards) of a figure rule."""
-    return f"{FIG_DIR}/{{style}}/{name}.{{ext}}"
+    return f"results/{FIG_ANALYSIS[name]}/figures/{{style}}/{name}.{{ext}}"
 
 
 def fig_files(name):
     """All concrete files requested for a figure (every style x its formats)."""
-    return [f"{FIG_DIR}/{st}/{name}.{ext}" for st in STYLES for ext in CFG_VIS["styles"][st]["formats"]]
+    return [f"results/{FIG_ANALYSIS[name]}/figures/{st}/{name}.{ext}" for st in STYLES for ext in CFG_VIS["styles"][st]["formats"]]
 
 
 def table_files(name):
@@ -326,9 +326,15 @@ NICHE_GENERIC_FILES = [f"{NICHE_DIR}/{v}/{f}" for v, spec in NICHE_VARS.items() 
                        for f in ("species_niche.csv", "variants.csv", "intervals.csv", "variant_summary.csv", "reliability.csv", "z_check.csv")]
 
 
+# why predictions are degenerate (sparse / low-diversity communities?): one table per niche variable
+NICHE_DIAG_FILES = ([f"{NICHE_DIR}/{v}/degenerate_diagnostic.csv" for v in NICHE_VARS]
+                    + [f"{NICHE_DIR}/{v}/{f}" for v in NICHE_FUND_VARS for f in ("regression_dilution.csv", "call_sensitivity.csv")])
+
+
 rule all:
     input:
         NICHE_GENERIC_FILES,
+        NICHE_DIAG_FILES,
         [f for n in FIGURES for f in fig_files(n)],
         [f for n in PUB_TABLES for f in table_files(n)],
         pred_fig_files,
@@ -449,6 +455,33 @@ rule collect_logo_metrics:
         "scripts/collect_logo_metrics.py"
 
 
+# degenerate-prediction check of every candidate model from its inputs (see scripts/model_coverage.py)
+rule model_coverage:
+    input:
+        features = FEATURE_CSV_PATTERN,
+        train    = mt_path(MT_PATHS["selected_features"]["train"]),
+        test     = mt_path(MT_PATHS["selected_features"]["test"]),
+    output:
+        coverage = OUT["model_coverage"]
+    params:
+        logfile = "logs/model_coverage/{feature_type}~{sub_type}~{target}.log",
+        key = lambda wildcards: dict(feature_type=wildcards.feature_type, sub_type=wildcards.sub_type, target=wildcards.target),
+        min_samples = CFG_SCORING["degenerate"]["min_samples"],
+    wildcard_constraints:
+        feature_type = "[^/]+",
+        sub_type     = "[^/]+",
+        target       = "|".join(TARGETS),
+    threads: 2
+    retries: rule_resources("score_models")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS),
+    conda:
+        env("tables")
+    script:
+        "scripts/model_coverage.py"
+
+
 # combined score = mean(test R2, mean LOGO R2), optional feature-count penalty
 rule score_models:
     input:
@@ -456,6 +489,7 @@ rule score_models:
         cv_metrics   = OUT["cv_metrics_csv"],
         logo_metrics = OUT["logo_metrics_csv"],
         inventory    = OUT["inventory_csv"],
+        coverage     = [OUT["model_coverage"].format(**k) for k in COVERAGE_KEYS],
     output:
         scores       = OUT["model_scores_csv"]
     params:
@@ -505,9 +539,11 @@ checkpoint select_models:
     output:
         best_strategy = OUT["best_strategy_csv"],
         top_models    = OUT["top_models_csv"],
+        top_by_group  = OUT["top_models_by_group_csv"],
     params:
         logfile = "logs/select_models.log",
         exclude_feature_types = CFG_SCORING["top_model_exclude_feature_types"],
+        model_groups = CFG_SCORING["model_groups"],
     threads: 1
     retries: rule_resources("select_models")["retries"]
     resources:
@@ -1459,7 +1495,7 @@ rule fig_ogt:
 # ----------------------------------------------------
 # genome -> realised temperature range (fundamental vs realised niche, confirmed genomically)
 # ---------------------------------------------------------------------------------------
-RANGE_ANNOT = {k: f"results/niche/annotations/{k}.csv" for k in CFG_NICHE["range_models"]["annotation_sources"]}
+RANGE_ANNOT = {k: f"{NICHE_DIR}/annotations/{k}.csv" for k in CFG_NICHE["range_models"]["annotation_sources"]}
 SPECIES_FEATURES_DIR = resolve_env_path(SPECIES_PATHS["features_dir"], ENV_ROOT)
 RANGE_TABLE_PATHS = {**{t: (SPECIES_FEATURES_DIR / f"{t}.csv").as_posix() for t in ["genome_spot", "nucleotide"]}, **RANGE_ANNOT}
 RANGE_TABLES_NEEDED = sorted({t for ts in CFG_NICHE["range_models"]["feature_sets"].values() for t in ts})
@@ -1470,7 +1506,7 @@ rule niche_annotation_table:
         niche       = NICHE_FIG_CSV,
         species_map = SPECIES_MAP,
     output:
-        table = "results/niche/annotations/{kind}.csv"
+        table = f"{NICHE_DIR}/annotations/{{kind}}.csv"
     params:
         logfile = "logs/niche_annotation_table/{kind}.log",
         sources = CFG_NICHE["range_models"]["annotation_sources"],
@@ -1495,9 +1531,9 @@ rule realised_range_models:
         species_map = SPECIES_MAP,
         tables      = [RANGE_TABLE_PATHS[t] for t in RANGE_TABLES_NEEDED],
     output:
-        metrics          = "results/niche/range_models_metrics.csv",
-        cv_predictions   = "results/niche/range_models_cv_predictions.csv",
-        predicted_ranges = "results/niche/predicted_realised_ranges.csv",
+        metrics          = f"{NICHE_DIR}/range_models_metrics.csv",
+        cv_predictions   = f"{NICHE_DIR}/range_models_cv_predictions.csv",
+        predicted_ranges = f"{NICHE_DIR}/predicted_realised_ranges.csv",
     params:
         logfile = "logs/realised_range_models.log",
         cfg = CFG_NICHE, table_paths = RANGE_TABLE_PATHS
@@ -1519,13 +1555,49 @@ def niche_target(wildcards):
     return NICHE_VARS[wildcards.variable]["target"]
 
 
+def model_group_of(feature_type):
+    """'taxonomy' (scoring.model_groups) or 'genome' (every other feature type)."""
+    for name, types in CFG_SCORING["model_groups"].items():
+        if feature_type in types:
+            return name
+    return "genome"
+
+
+def top_group_row(target, group):
+    """Top model of `target` within a model group (waits for the select_models checkpoint); None if the group has no eligible model."""
+    import polars as pl
+    top = pl.read_csv(checkpoints.select_models.get().output.top_by_group).filter((pl.col("target") == target) & (pl.col("model_group") == group))
+    return top.row(0, named=True) if top.height else None
+
+
 def niche_model_spec(which, wildcards):
-    """feature_type / sub_type / target / model of the `best` or `tax` sample model of a niche variable (None while select_models is stale)."""
+    """feature_type / sub_type / target / model / group of a sample model of a niche variable (None while select_models is stale).
+
+    best = top model of the target; tax = top taxonomy-group model; genome = top genome-group model;
+    alt  = the comparison model: the top model of the group `best` is NOT in (taxonomy model if best uses genome features, else the top genome model).
+    """
     target = niche_target(wildcards)
+    best = top_row(target)
+    if best is None:
+        return None
     if which == "best":
-        r = top_row(target)
-        return None if r is None else dict(feature_type=r["feature_type"], sub_type=r["sub_type"], target=target, model=r["model"])
-    return {**CFG_NICHE["models"][which], "target": target}
+        row = best
+    else:
+        group = {"tax": "taxonomy", "genome": "genome"}.get(which) or ("genome" if model_group_of(best["feature_type"]) == "taxonomy" else "taxonomy")
+        row = top_group_row(target, group)
+        if row is None:
+            raise ValueError(f"niche model {which!r} of {target}: no eligible {group}-group model (all excluded for degenerate predictions, or none trained)")
+    return dict(feature_type=row["feature_type"], sub_type=row["sub_type"], target=target, model=row["model"])
+
+
+def niche_specs(wildcards):
+    """Both sample models of a niche variable with their model group (recorded in models.csv); {} while select_models is stale."""
+    out = {}
+    for w in ("best", "alt"):
+        spec = niche_model_spec(w, wildcards)
+        if spec is not None:
+            out[w] = {**spec, "group": model_group_of(spec["feature_type"])}
+    return out
 
 
 def niche_pred(which):
@@ -1551,15 +1623,17 @@ def niche_fundamental(path):
 rule niche_samples:
     input:
         pred_best     = niche_pred("best"),
-        pred_tax      = niche_pred("tax"),
+        pred_alt      = niche_pred("alt"),
         applicability = lambda wildcards: f"{OUT['applicability_dir']}/{niche_target(wildcards)}.csv",
         metadata      = UP_METADATA,
     output:
         samples = niche_out("samples.csv"),
         funnel  = niche_out("sample_funnel.csv"),
+        models  = niche_out("models.csv"),
     params:
         logfile = "logs/niche_samples/{variable}.log",
         cfg = CFG_NICHE,
+        specs = lambda wildcards: niche_specs(wildcards),
     wildcard_constraints:
         variable = "|".join(NICHE_VARS) or "none"
     threads: 1
@@ -1573,7 +1647,7 @@ rule niche_samples:
         "scripts/niche_samples.py"
 
 
-# abundance-weighted niche of every species for every variant (<best|tax>_<none|artefact|strict|soft>); for variables with a
+# abundance-weighted niche of every species for every variant (<best|alt>_<none|artefact|strict>); for variables with a
 # genome-based niche (temperature) it also joins the OGT predictions
 rule realised_niche:
     input:
@@ -1611,7 +1685,7 @@ rule niche_uncertainty:
         niche     = NICHE_CSV,
         relabund  = RELABUND_SPP,
         lobo_best = niche_lobo("best"),
-        lobo_tax  = niche_lobo("tax"),
+        lobo_alt  = niche_lobo("alt"),
     output:
         intervals = niche_out("intervals.csv"),
     params:
@@ -1665,7 +1739,57 @@ rule niche_validation:
         "scripts/niche_validation.py"
 
 
+# degenerate vs other predictions: community richness / diversity and coverage of the model's selected features
+rule niche_degenerate_diagnostic:
+    input:
+        samples  = niche_out("samples.csv"),
+        models   = niche_out("models.csv"),
+        relabund = RELABUND_SPP,
+    output:
+        diagnostic = niche_out("degenerate_diagnostic.csv"),
+    params:
+        logfile = "logs/niche_degenerate_diagnostic/{variable}.log",
+        cfg = CFG_NICHE,
+        feature_pattern = lambda wildcards: FEATURE_CSV_PATTERN,
+        train_pattern = lambda wildcards: mt_path(MT_PATHS["selected_features"]["train"]),
+    wildcard_constraints:
+        variable = "|".join(NICHE_VARS) or "none"
+    threads: 1
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 8, TOTAL_ATTEMPTS),
+        runtime = rule_resources("predict_unlabelled")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_degenerate_diagnostic.py"
+
+
 # enrichment of the disagreements by taxon / habitat, and genome traits of the disagreeing species
+# regression dilution of the offset model: refit it on cross-validated PREDICTED optima (what it is applied to for most species)
+rule niche_regression_dilution:
+    input:
+        calls           = niche_out("calls.csv"),
+        species_map     = SPECIES_MAP,
+        ogt_predictions = mt_path(MT_PATHS["ogt"]["evaluation_predictions"]).format(ogt_features=CFG_NICHE["ogt_features"], ogt_target="ogt"),
+    output:
+        dilution = niche_out("regression_dilution.csv"),
+    params:
+        logfile = "logs/niche_regression_dilution/{variable}.log",
+        cfg = CFG_NICHE,
+    wildcard_constraints:
+        variable = "|".join(NICHE_FUND_VARS) or "none"
+    threads: 1
+    retries: rule_resources("predict_unlabelled")["retries"]
+    resources:
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("tables")
+    script:
+        "scripts/niche_regression_dilution.py"
+
+
 rule niche_enrichment:
     input:
         calls       = niche_out("calls.csv"),
@@ -1691,16 +1815,25 @@ rule niche_enrichment:
 
 
 # circularity check: remove each species from its own samples and re-predict (taxonomic model, selected genera only)
+def loso_spec(wildcards=None):
+    """Top taxonomy-group model of temperature (the model whose features a species can contribute to)."""
+    row = top_group_row("temp", "taxonomy")
+    if row is None:
+        raise ValueError("loso_niche: no eligible taxonomy-group temp model")
+    return dict(feature_type=row["feature_type"], sub_type=row["sub_type"], target="temp", model=row["model"])
+
+
 rule loso_niche:
     input:
-        model           = mt_path(MT_PATHS["grid_search"]["pickle"]).format(**CFG_NICHE["models"]["tax"], target="temp"),
-        train           = mt_path(MT_PATHS["selected_features"]["train"]).format(**CFG_NICHE["models"]["tax"], target="temp"),
-        genus_features  = (FEATURES_ROOT / CFG_NICHE["models"]["tax"]["feature_type"] / (CFG_NICHE["models"]["tax"]["sub_type"] + ".csv")).as_posix(),
+        model           = lambda wildcards: mt_path(MT_PATHS["grid_search"]["pickle"]).format(**loso_spec()),
+        train           = lambda wildcards: mt_path(MT_PATHS["selected_features"]["train"]).format(**loso_spec()),
+        genus_features  = lambda wildcards: FEATURE_CSV_PATTERN.format(**loso_spec()),
         relabund        = RELABUND_SPP,
     output:
         loso = OUT["loso_csv"]
     params:
         logfile = "logs/loso_niche.log",
+        rank = lambda wildcards: loso_spec()["sub_type"],
         cfg = CFG_NICHE
     threads: 8
     retries: rule_resources("predict_unlabelled")["retries"]
@@ -1725,6 +1858,7 @@ rule niche_calibration:
         phylum_offsets = niche_out("offsets_phylum.csv"),
         points         = niche_out("calibration_points.csv"),
         comparison     = niche_out("call_comparison.csv"),
+        sensitivity    = niche_out("call_sensitivity.csv"),
     params:
         logfile = "logs/niche_calibration/{variable}.log",
         cfg = CFG_NICHE,
@@ -1827,6 +1961,7 @@ rule table_niche_calibration:
 rule fig_niche_filtering:
     input:
         funnel = niche_fig("sample_funnel.csv"),
+        models = niche_fig("models.csv"),
         variant_summary = niche_fig("variant_summary.csv"),
         calls = niche_fig("calls.csv"),
     output:
@@ -1929,8 +2064,8 @@ rule fig_niche_enrichment:
 
 rule fig_niche_range_models:
     input:
-        metrics = "results/niche/range_models_metrics.csv",
-        cv_predictions = "results/niche/range_models_cv_predictions.csv",
+        metrics = f"{NICHE_DIR}/range_models_metrics.csv",
+        cv_predictions = f"{NICHE_DIR}/range_models_cv_predictions.csv",
     output:
         fig_out("niche_range_models")
     params:

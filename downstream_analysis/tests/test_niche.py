@@ -56,12 +56,22 @@ def test_degenerate():
     assert m[:30].all() and not m[30:].any()
 
 
-def test_soft_weights():
-    hw = np.array([2.0, 2.0, 4.0, 8.0, 1.0])
-    cls = np.array(["confident", "confident", "low", "low", "confident"])
-    real = np.array([False, False, False, False, True])
-    w = N.soft_weights(hw, cls, real)
-    assert np.allclose(w, [1.0, 1.0, 0.25, 0.0625, 1.0])      # reference = median confident prediction half-width (2.0)
+def test_variant_frame_filters():
+    s = pl.DataFrame({"sample": list("abcdef"), "bioproject": ["p"] * 6, "value_best": [1., 2., 3., 4., 5., 6.], "value_alt": [1., 2., 3., 4., 5., None],
+                      "degenerate_best": [False, False, True, False, False, False], "degenerate_alt": [False] * 6,
+                      "real": [False, False, False, False, True, False], "supported": [True] * 6,
+                      "domain_class": ["confident", "low", "confident", "borderline", "out_of_domain", "out_of_domain"]})
+    assert N.variant_frame(s, "best", "none")["sample"].to_list() == list("abcdef")
+    assert N.variant_frame(s, "best", "artefact")["sample"].to_list() == list("abdef")            # degenerate prediction dropped
+    assert N.variant_frame(s, "best", "strict")["sample"].to_list() == ["a", "d", "e"]            # low / out_of_domain dropped, measured label kept
+    assert N.variant_frame(s, "alt", "none")["sample"].to_list() == list("abcde")                 # no alt prediction for f
+    assert (N.variant_frame(s, "best", "strict")["wmult"] == 1.0).all()                           # samples are selected, never weighted
+    assert N.variant_frame(s, "measured", "none")["sample"].to_list() == ["e"]
+    try:
+        N.variant_frame(s, "best", "soft")
+        raise AssertionError("soft filter must not exist")
+    except ValueError:
+        pass
 
 
 def test_bootstrap_matches_manual():

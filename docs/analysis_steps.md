@@ -179,7 +179,7 @@ with the bin's interval. Overall coverage is about the same (pH 0.89 binned vs 0
 where it is needed (the pooled interval under-covers the 5.3-6.9 pH bin at 0.81 and over-covers 7.6-8.7 at 0.96-0.98) without changing the
 average. With ~230-270 errors per bin from a few hundred bioprojects, bin quantiles are noisy.
 
-**Prediction intervals for unlabelled samples** (`results/applicability/<target>.csv`): `pred` is the refitted model's prediction,
+**Prediction intervals for unlabelled samples** (`results/applicability/tables/<target>.csv`): `pred` is the refitted model's prediction,
 `halfwidth_pred` the half-width of its predicted-value bin (pooled fallback), `pred_lower`/`pred_upper` the interval, clipped to physical
 limits (`applicability.physical_bounds`). `halfwidth_dist` (half-width of its distance bin) is reported alongside, with `p_good` and the class.
 
@@ -223,7 +223,7 @@ sample, "how much should I trust this prediction?" without squeezing the data in
    * score-bin ("Mondrian") conformal quantiles give a 90 % interval half-width that grows with the score;
    * classes: confident (`p_good >= 0.6`), borderline (0.4-0.6), low (< 0.4), out of domain (score above the 99th
      percentile of labelled scores).
-6. **Outputs.** `results/applicability/<target>.csv` (scores, `p_good`, expected error, half-width, class, PC1/2),
+6. **Outputs.** `results/applicability/tables/<target>.csv` (scores, `p_good`, expected error, half-width, class, PC1/2),
    `<target>_calibration.csv`, the figure `applicability` (PCA with the unlabelled cloud behind the labelled samples,
    error vs score, score distributions, stacked bars of the class shares overall and by domain) and the table `applicability_summary`.
 
@@ -276,7 +276,7 @@ Shared harness (`scripts/common/harness.py`): every variant is scored on the sam
 from a **cluster bootstrap over bioprojects** (the unit of shift). Results below are provisional: current (old) sample-wise features,
 pH and oxygen only (temperature is included automatically once its models exist), `rf` only.
 
-### Ensembles (`ensemble_eval`, figure `ensemble`; `results/ensemble/<target>_{metrics,deltas,test_predictions}.csv`)
+### Ensembles (`ensemble_eval`, figure `ensemble`; `results/ensemble/tables/<target>_{metrics,deltas,test_predictions}.csv`)
 
 Members = best aggregate/weighting of each feature type and model type (`best_strategy.csv`; other model types plug in when trained), on
 the samples they share (pH 1,147 LOBO / 262 test, oxygen 1,363 / 205). Strategies: mean, median, inverse-MSE weights, greedy selection with
@@ -296,7 +296,7 @@ bioprojects are too few to learn weights that transfer). In the oxygen tail (< 2
 bias (+150 for eggNOG, +200 for the ensembles): the models essentially cannot predict hypoxic samples for a new bioproject, and averaging
 makes it worse because the other members are worse. Feature-level ensembles (top-k features per set, one model) are not implemented yet.
 
-### Group-specific versus general models (`group_models`, figure `group_models`; `results/group_models/<target>_*.csv`)
+### Group-specific versus general models (`group_models`, figure `group_models`; `results/group_models/tables/<target>_*.csv`)
 
 For each group (factor domain / biome / organism, groups with >= 100 labelled samples from >= 4 bioprojects) every bioproject of the
 group is held out in turn and predicted by: **general** (the existing LOBO prediction), **specific** (same model type and hyper-parameters,
@@ -322,7 +322,7 @@ The **residual** model changes the oxygen tail: in the marine domain it lowers t
 +50, RMSE change -22 with CI -25..-20, n = 46) at the price of the bulk (>= 100: +12, CI +2..+24). Tail stratum sizes are small, so this
 is a lead for the tail-weighted loss work and not a result.
 
-### Feature-level ensembles (`feature_ensemble`, figure `feature_ensemble`; `results/ensemble/<target>_feature_{metrics,deltas}.csv`)
+### Feature-level ensembles (`feature_ensemble`, figure `feature_ensemble`; `results/ensemble/tables/<target>_feature_{metrics,deltas}.csv`)
 
 Top-k features (k = 10, 25, 50, 100) of every feature set (impurity importance of a model fitted on that set), concatenated, one model of
 the top model's type; plus "all selected features of all sets". Evaluated by 5-fold CV grouped by bioproject over the training partition
@@ -338,7 +338,7 @@ and is shared by every variant.
 Together with the prediction-level ensembles this gives the same answer: with these features, combining feature sets does not improve on the
 best single set beyond what the data can resolve.
 
-### Tail-aware training for oxygen (`tail_models`, figure `tail_models`; `results/tail_models/oxy_*.csv`)
+### Tail-aware training for oxygen (`tail_models`, figure `tail_models`; `results/tail_models/tables/oxy_*.csv`)
 
 Nested leave-one-bioproject-out over the training partition (11 bioprojects, 1,363 samples), all variants on the top model's features and
 hyper-parameters (100 trees). Variants: plain refit, inverse-density sample weights (gamma 0.5 and 1, weights capped at 20 x median),
@@ -373,66 +373,7 @@ hypoxic habitat (depth, habitat metadata) fed into the model. The earlier group-
 
 ## 8. Realised niche analysis (temperature; any sample-level variable)
 
-Per variable (`niche.variables`, results in `results/niche/<variable>/`). Temperature is on; oxygen and pH can be added with
-`fundamental: false` (everything except the genome-based comparison, calibration and enrichment then runs unchanged).
-
-**Sample table (`niche_samples`)**. Each sample carries the value of two sample models: `best` = the strongest model of the target
-(`select_models`; its applicability analysis supplies the domain class and prediction half-width) and `tax` = the genus-abundance forest,
-which uses no genome features. Two quality problems are handled explicitly:
-* *degenerate predictions*: a forest gives the same value to every sample with identical inputs (for the genus model, every sample in which none of
-  its selected genera occurs: 65.9 degC in ~2,800 samples). A prediction shared by >= `degenerate_min_samples` (20) samples carries no
-  sample-specific information and puts a spike into the niche of every species found there. Measured labels are never flagged.
-* *domain*: predictions outside the applicability domain (section 6) are less reliable.
-
-**Variants** = `<best|tax>_<none|artefact|strict|soft>`: `none` all supported samples; `artefact` drops degenerate predictions; `strict` also keeps only
-measured labels and predictions of the `strict_classes` (confident, borderline); `soft` drops degenerate predictions and down-weights the rest by
-min(1, (hw_ref / hw)^2) (hw = distance-based half-width, hw_ref = median of the confident class) instead of discarding samples. A `measured` niche
-from measured labels only is the independent reference. `niche.headline` (best_strict) feeds the main columns (`realised_*`), `niche.alternative`
-(tax_strict) the second opinion (`alt_*`). Comparing best vs tax at each filter tests whether circularity between genome-feature predictions and
-genome-based niches matters; comparing filters shows how much out-of-domain predictions move the niches (`niche_validation`: `variant_summary.csv`,
-`variant_agreement.csv`, figure `niche_filtering`). The best-supported variant is the one that agrees most with independent information (measured
-optimum, niche from measured labels).
-
-**Realised niche (`realised_niche`)**: per species (SingleM/Sandpiper string) the abundance-weighted q05/q25/q50/q75/q95, mean and study-balanced mean
-of the sample values (trace occurrences < `min_relabund` ignored). A species is *supported* with >= 20 samples from >= 3 bioprojects. The dominant habitat
-(metagenome type, domain, biome; abundance-weighted) is recorded for the enrichment analysis.
-
-**Uncertainty (`niche_uncertainty`)**: every quantile has a Monte-Carlo bootstrap interval that combines (1) resampling of the studies a species was found in
-(cluster bootstrap over bioprojects) and (2) the error of each predicted sample value, drawn from the leave-one-bioproject-out residuals of the sample model in
-the same bin of the predicted value (measured labels are not perturbed). Outputs: bootstrap mean, SE and 95 % percentile interval for q05..q95, the
-study-balanced mean and the breadth q95 - q05. Prediction errors are drawn independently per sample, so errors that are shared within a study are not
-captured; `uncertainty.se_inflation` scales the SEs if `niche_validation` shows they are too small (see below).
-
-**Fundamental niche and calibrated comparison (temperature; `niche_calibration`)**. Predicted Tmin/Topt/Tmax per genome (section 3, averaged per species
-string; measured values win). Species are usually found colder than their lab optimum (median about -7 to -8 degC), so a species only *disagrees* when it
-leaves the offset expected for its kind. The expected offset is estimated from supported species with a MEASURED optimum with four models, compared by
-family-grouped, repeated cross-validation: a single offset (the original baseline), shrunk phylum offsets (empirical Bayes), a linear function of the optimum
-(Huber), and both. The best by CV mean absolute error is used (`calibration.offset_model: auto`; `calibration_models.csv`, figure `niche_calibration`).
-z = (realised median - optimum - expected offset) / sqrt(tau^2 + SE^2 + rmse_OGT^2 [predicted optima only]), tau = biological spread chosen so the
-cross-validated calibration residuals have unit robust SD. The same is done for the alternative sample model and the study-balanced mean. **Calls**:
-headline z significant after Benjamini-Hochberg control (`fdr` 0.05) and the other two estimates agree in sign with |z| > `z_threshold`; colder / warmer in
-`direction`. The original rule (single offset, no sampling error) is kept as `disagrees_legacy`; `call_comparison.csv` quantifies the change.
-`outside_range` flags species with > 50 % of their abundance outside the genome-based [Tmin - e, Tmax + e].
-
-**Breadth**: realised breadth = q95 - q05 (with bootstrap CI) against the genome-based breadth Tmax - Tmin (figure `niche_breadth`). Breadth is estimated from
-tail quantiles, so it rises with sampling effort and is inflated by prediction error; compare species at similar sample sizes.
-
-**Validation (`niche_validation`)**: *split-half reliability* (bioprojects randomly divided in two halves, Spearman-Brown corrected correlation of the two
-estimates, by statistic and by sample size); *standard-error check* (differences of half-sample medians divided by their combined bootstrap SE should have SD 1;
-an SD > 1 means the SEs are too small; the check uses the study bootstrap only because prediction error cannot be split-half validated); *threshold
-sensitivity* (min samples x min studies: species kept, calibration offset, correlation with measured optima); best-vs-tax agreement by phylum; the share of
-abundance outside the genome range for measured and predicted bounds (`range_coverage.csv`); decomposition of the SE into study sampling and prediction error.
-
-**Enrichment (`niche_enrichment`)**: Fisher exact tests (BH over all tests) of the colder / warmer calls among phyla, classes, dominant metagenome types,
-domains and biomes; rank correlation and AUC of genome traits (GenomeSPOT table: genome size, proteins, pI, GRAVY, Zc, thermostable residues, C content) with z,
-over all species and over species with a measured optimum only.
-
-**Leave-one-species-out (`loso_niche`)**: removes each species from its own samples and re-predicts with the genus model (median niche shift 0.01 degC). The two
-sample models can now be compared directly (above), which makes this check less central.
-
-**Caveats**: realised niches are built from *predicted* sample values (shrunk towards the training mean; a random forest cannot predict outside the measured
-range); the offset is calibrated on species with measured optima, which are not a random sample of species; the OGT model error enters through `rmse_OGT`
-only for predicted optima; the calibration uses the measured optimum while most species have a predicted one (regression dilution is not corrected).
+Moved to `docs/analyses/niche.md` (2026-10-30), with the statistical tests, why they were chosen and what they tell us.
 
 ## 9. Species-level models with KEGG / eggNOG features
 
@@ -445,17 +386,17 @@ They cannot predict all 306k genomes yet because their tables only cover labelle
 
 ## 10. Predicting the realised temperature range from the genome
 
-`realised_range_models` (in the default targets; `snakemake results/niche/range_models_metrics.csv` runs it alone, config `niche.range_models`).
+`realised_range_models` (in the default targets; `snakemake results/niche/tables/range_models_metrics.csv` runs it alone, config `niche.range_models`).
 Question: does the genome carry the information that determines where a species is found, or only its lab optimum?
 * **Targets**: realised q05 / q50 / q95 and the breadth q95 - q05 of each well supported species (>= 20 samples, >= 3 bioprojects), headline
-  variant of section 8.
+  variant of `docs/analyses/niche.md`.
 * **Predictors** (one genome per species string): `genome_spot_nucleotide`, plus KEGG and eggNOG tables for the
   supported species (`niche_annotation_table`; features present in < 1 % of species dropped; an optional
   `annotation_subsets` list restricts them, e.g. to the COG/KO subset selected in the bioRxiv paper).
 * **Validation**: family-grouped 5-fold CV. Reference models: taxonomy-only (nearest rank with training members) and
   `fundamental_niche_only` (linear fit of the realised value on the genome-predicted Topt, Tmin and Tmax: how far the fundamental
   niche alone explains the realised one). Figure `niche_range_models`; switch off with `niche.range_models.enabled: false`.
-* **Outputs**: `results/niche/range_models_metrics.csv`, `..._cv_predictions.csv`, and
+* **Outputs**: `results/niche/tables/range_models_metrics.csv`, `..._cv_predictions.csv`, and
   `predicted_realised_ranges.csv` (every species with a genome: predicted q05/q50/q95, ready to use in other projects).
 * **Interpretation**: if the genome models beat both references, the derived ranges are genomically supported, not
   just a property of where samples happened to be taken.

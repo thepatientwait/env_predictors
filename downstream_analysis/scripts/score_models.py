@@ -3,6 +3,10 @@
 combined_r2 = (test_r2 + mean LOGO r2) / 2, with LOGO averaged over the factors that
 are not excluded in the config. An optional feature-count penalty multiplies the
 combined score by 1 - alpha * ln(n_features / min n_features).
+
+Degenerate predictions (scripts/model_coverage.py): every model gets `degenerate_share`, the share of unlabelled samples with an empty or
+shared input row. With scoring.degenerate.penalty the score is multiplied by (1 - degenerate_share); models above
+scoring.degenerate.max_share are flagged `excluded_degenerate` (select_models never picks them as best strategy or top model).
 """
 import math
 import os
@@ -17,6 +21,7 @@ TEST_METRICS = snakemake.input["test_metrics"]
 LOGO_METRICS = snakemake.input["logo_metrics"]
 CV_METRICS = snakemake.input["cv_metrics"]
 INVENTORY = snakemake.input["inventory"]
+COVERAGE = list(snakemake.input["coverage"])
 OUTPUT = snakemake.output["scores"]
 SCORING = snakemake.params["scoring"]
 
@@ -68,7 +73,21 @@ def main():
         logger.info(f"feature penalty on: alpha={penalty['alpha']}, min n_features={min_n}")
     else:
         scores = scores.with_columns(pl.lit(1.0).alias("feature_penalty"))
-    scores = scores.with_columns((pl.col("combined_r2") * pl.col("feature_penalty")).alias("score"))
+    deg = SCORING["degenerate"]
+    cov = pl.concat([pl.read_csv(f) for f in COVERAGE]).select(
+        "feature_type", "sub_type", "target", "degenerate_share", "empty_share", "n_unlabelled")
+    scores = scores.join(cov, on=["feature_type", "sub_type", "target"], how="left")
+    missing = scores.filter(pl.col("degenerate_share").is_null()).height
+    if missing:
+        raise ValueError(f"{missing} models have no coverage table (model_coverage)")
+    shares = (1 - pl.col("degenerate_share")) if deg["penalty"] else pl.lit(1.0)
+    scores = scores.with_columns(
+        (pl.col("combined_r2") * pl.col("feature_penalty") * shares).alias("score"),
+        (pl.col("degenerate_share") > float(deg["max_share"])).alias("excluded_degenerate"))
+    for row in scores.filter(pl.col("excluded_degenerate")).select("feature_type", "sub_type", "target", "degenerate_share").unique().sort(
+            "target", "feature_type", "sub_type").iter_rows(named=True):
+        logger.info(f"excluded (degenerate share {row['degenerate_share']:.3f} > {deg['max_share']}): "
+                    f"{row['feature_type']}/{row['sub_type']} {row['target']}")
 
     scores = scores.sort(["target", "score"], descending=[False, True], nulls_last=True).with_columns(
         pl.col("score").rank("min", descending=True).over("target").cast(pl.Int64).alias("rank_within_target"))

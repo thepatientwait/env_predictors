@@ -93,7 +93,7 @@ def main():
     want = list(dict.fromkeys(want))
     parts = []
     for i, name in enumerate(want):
-        lobo = snakemake.input["lobo_best" if N.parse_variant(name)[0] == "best" else "lobo_tax"]
+        lobo = snakemake.input["lobo_best" if N.parse_variant(name)[0] == "best" else "lobo_alt"]
         parts.append(run_variant(name, samples, rel, lobo, int(UNC["seed"]) + i))
     out = pl.concat(parts)
     os.makedirs(os.path.dirname(snakemake.output["intervals"]), exist_ok=True)

@@ -1,7 +1,7 @@
 """Is the realised niche reliable, and how much do the analysis choices matter?
 
-Outputs (results/niche/<variable>/):
-  variant_summary.csv     per variant (<best|tax>_<filter>): supported species, agreement with independent information
+Outputs (results/niche/tables/<variable>/):
+  variant_summary.csv     per variant (<best|alt>_<filter>): supported species, agreement with independent information
                           (measured optimum, niche from measured sample labels only)
   variant_agreement.csv   pairs of variants: how much the niche (q05 / q50 / q95) of the species supported in both changes
   model_agreement_phylum.csv  best vs taxonomic sample model by phylum (headline filter): does circularity / model choice matter anywhere?
@@ -61,7 +61,7 @@ def variant_outputs(var, niche):
     pl.DataFrame(rows).write_csv(snakemake.output["variant_summary"])
 
     pairs = [(n, HEADLINE) for n in names if n not in (HEADLINE, "measured")]
-    pairs += [(f"best_{f}", f"tax_{f}") for f in N.FILTERS if f"best_{f}" in names and f"tax_{f}" in names]
+    pairs += [(f"best_{f}", f"alt_{f}") for f in N.FILTERS if f"best_{f}" in names and f"alt_{f}" in names]
     rows = []
     for a, b in dict.fromkeys(pairs):
         j = (var.filter((pl.col("variant") == a) & pl.col("supported")).join(var.filter((pl.col("variant") == b) & pl.col("supported")),

@@ -4,7 +4,7 @@ A species' realised niche is the abundance-weighted distribution of the (predict
 occurs in. This module holds the pieces every niche script needs:
 
   * weighted quantiles (single group and batched over bootstrap replicates),
-  * the sample filters / variants (degenerate predictions, applicability-domain classes, confidence weights),
+  * the sample filters / variants (degenerate predictions, applicability-domain classes),
   * residual grids from leave-one-bioproject-out predictions (the sample-level prediction error) and the cluster bootstrap
     over bioprojects that propagates both the sampling of studies and the prediction error into the niche quantiles,
   * small statistics helpers (Benjamini-Hochberg, empirical-Bayes shrinkage, Huber regression, family-grouped folds).
@@ -15,8 +15,8 @@ import polars as pl
 from common.conformal import bin_index, quantile_bin_edges
 
 QS = (0.05, 0.25, 0.5, 0.75, 0.95)
-FILTERS = ("none", "artefact", "strict", "soft")
-MODELS = ("best", "tax")
+FILTERS = ("none", "artefact", "strict")
+MODELS = ("best", "alt")
 
 
 def qname(q):
@@ -52,7 +52,7 @@ def weighted_quantiles_batch(values, weights, qs=QS):
 def degenerate_mask(values, is_real, min_samples, decimals=6):
     """True for model predictions shared (to `decimals`) by >= `min_samples` different samples.
 
-    Identical predictions for many samples mean identical model inputs: e.g. the taxonomic forest predicts one constant for
+    Identical predictions for many samples mean identical model inputs: e.g. a taxonomic forest predicts one constant for
     every sample in which none of its selected genera occurs. Such predictions carry no sample-specific information and,
     pooled over thousands of samples, put a spike into the niche of every species that occurs there. Measured labels are
     never flagged.
@@ -66,29 +66,13 @@ def degenerate_mask(values, is_real, min_samples, decimals=6):
     return mask
 
 
-def soft_weights(halfwidth, domain_class, real, reference_classes=("confident",)):
-    """Confidence multiplier in (0, 1]: min(1, (hw_ref / hw)^2), hw_ref = median half-width of the confident predictions.
-
-    Inverse-variance style down-weighting of samples whose prediction interval is wider than a confident sample's, so no
-    sample is discarded but unreliable ones count less. Measured labels get weight 1.
-    """
-    hw = np.asarray(halfwidth, dtype=float)
-    ref_mask = np.isin(np.asarray(domain_class, dtype=object), list(reference_classes)) & ~np.asarray(real, dtype=bool) & np.isfinite(hw)
-    ref = float(np.median(hw[ref_mask])) if ref_mask.any() else float(np.nanmedian(hw))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        w = np.minimum(1.0, (ref / hw) ** 2)
-    w = np.where(np.isfinite(w) & (w > 0), w, np.nan)
-    floor = np.nanmin(w) if np.isfinite(w).any() else 1.0
-    w = np.where(np.isnan(w), floor, w)                  # unknown half-width: as unreliable as the worst sample
-    return np.where(np.asarray(real, dtype=bool), 1.0, w)
-
-
 def variant_frame(samples, model, filt, strict_classes=("confident", "borderline")):
-    """Rows (sample, bioproject, temp, wmult, real) of one niche variant.
+    """Rows (sample, bioproject, temp, wmult, real) of one niche variant (wmult = 1: samples are selected, never weighted).
 
-    model: 'best' | 'tax' | 'measured' (measured labels only, whatever the model).
+    model: 'best' | 'alt' | 'measured' (measured labels only, whatever the model).
     filt : 'none' (supported samples only) | 'artefact' (+ drop degenerate predictions) | 'strict' (+ keep only measured labels and
-           predictions of the `strict_classes` applicability classes) | 'soft' (+ down-weight by prediction half-width).
+           predictions of the `strict_classes` applicability classes, taken from the applicability analysis of the best model).
+    Prediction half-widths are model diagnostics and are not used to select or weight samples.
     """
     if filt not in FILTERS:
         raise ValueError(f"unknown filter {filt!r}")
@@ -101,8 +85,7 @@ def variant_frame(samples, model, filt, strict_classes=("confident", "borderline
         s = s.filter(~pl.col(deg))
     if filt == "strict":
         s = s.filter(pl.col("real") | pl.col("domain_class").is_in(list(strict_classes)))
-    wmult = pl.col("w_soft") if filt == "soft" else pl.lit(1.0)
-    return s.select("sample", "bioproject", pl.col(value).alias("temp"), wmult.alias("wmult"), "real")
+    return s.select("sample", "bioproject", pl.col(value).alias("temp"), pl.lit(1.0).alias("wmult"), "real")
 
 
 def parse_variant(name):

@@ -44,27 +44,27 @@ def check(*names):
 def analysis():
     tax = pl.read_csv(os.path.join(D, "results", "predictions", "rank_relabund", "genus~temp~rf.csv"))
     rng = np.random.default_rng(0)
-    tax.write_csv(P("pred_tax.csv"))
+    tax.write_csv(P("pred_alt.csv"))
     tax.with_columns(pl.when(pl.col("real_or_pred") == "pred").then(pl.col("value") + pl.Series(rng.normal(0, 1.5, tax.height))).otherwise(pl.col("value")).alias("value")
                      ).write_csv(P("pred_best.csv"))
-    pl.DataFrame({"acc": tax["acc"], "labelled": tax["real_or_pred"] == "real", "domain_class": rng.choice(["confident", "borderline", "low", "out_of_domain"], tax.height, p=[.3, .2, .4, .1]),
-                  "halfwidth_dist": rng.uniform(3, 15, tax.height)}).write_csv(P("applicability.csv"))
-    run_script("niche_samples.py", input=dict(pred_best=P("pred_best.csv"), pred_tax=P("pred_tax.csv"), applicability=P("applicability.csv"), metadata=META),
-               output=dict(samples=P("samples.csv"), funnel=P("sample_funnel.csv")), params=dict(cfg=NC, variable="temp"), wildcards=dict(variable="temp"))
-    check("samples.csv", "sample_funnel.csv")
+    pl.DataFrame({"acc": tax["acc"], "labelled": tax["real_or_pred"] == "real", "domain_class": rng.choice(["confident", "borderline", "low", "out_of_domain"], tax.height, p=[.3, .2, .4, .1])}).write_csv(P("applicability.csv"))
+    run_script("niche_samples.py", input=dict(pred_best=P("pred_best.csv"), pred_alt=P("pred_alt.csv"), applicability=P("applicability.csv"), metadata=META),
+               output=dict(samples=P("samples.csv"), funnel=P("sample_funnel.csv"), models=P("models.csv")),
+               params=dict(cfg=NC, variable="temp", specs=dict(best=dict(feature_type="stand-in", sub_type="best", target="temp", model="rf", group="genome"), alt=dict(feature_type="rank_relabund", sub_type="genus", target="temp", model="rf", group="taxonomy"))), wildcards=dict(variable="temp"))
+    check("samples.csv", "sample_funnel.csv", "models.csv")
     rel = os.path.join(DW, "data", "filtered_relabund_spp.csv")
     run_script("realised_niche.py", input=dict(samples=P("samples.csv"), relabund=rel, species_map=os.path.join(DW, "data", "globdb", "globdb_species_map.csv"),
                                                ogt=os.path.join(MT, "results", "ogt", "predictions", "genome_spot_nucleotide.csv"),
                                                metrics_ogt=OGT + "ogt_metrics.csv", metrics_tmin=OGT + "tmin_metrics.csv", metrics_tmax=OGT + "tmax_metrics.csv"),
                output=dict(niche=P("species_niche.csv"), variants=P("variants.csv")), params=dict(cfg=NC, variable="temp", fundamental=True), wildcards=dict(variable="temp"))
     check("species_niche.csv", "variants.csv")
-    run_script("niche_uncertainty.py", input=dict(samples=P("samples.csv"), niche=P("species_niche.csv"), relabund=rel, lobo_best=LOBO, lobo_tax=LOBO),
+    run_script("niche_uncertainty.py", input=dict(samples=P("samples.csv"), niche=P("species_niche.csv"), relabund=rel, lobo_best=LOBO, lobo_alt=LOBO),
                output=dict(intervals=P("intervals.csv")), params=dict(cfg=NC), wildcards=dict(variable="temp"), threads=4)
     check("intervals.csv")
     run_script("niche_calibration.py", input=dict(niche=P("species_niche.csv"), intervals=P("intervals.csv")),
                output=dict(calls=P("calls.csv"), models=P("calibration_models.csv"), fit=P("calibration_fit.csv"), phylum_offsets=P("offsets_phylum.csv"),
-                           points=P("calibration_points.csv"), comparison=P("call_comparison.csv")), params=dict(cfg=NC), wildcards=dict(variable="temp"))
-    check("calls.csv", "calibration_models.csv", "calibration_fit.csv", "offsets_phylum.csv", "calibration_points.csv", "call_comparison.csv")
+                           points=P("calibration_points.csv"), comparison=P("call_comparison.csv"), sensitivity=P("call_sensitivity.csv")), params=dict(cfg=NC), wildcards=dict(variable="temp"))
+    check("calls.csv", "calibration_models.csv", "calibration_fit.csv", "offsets_phylum.csv", "calibration_points.csv", "call_comparison.csv", "call_sensitivity.csv")
     run_script("niche_validation.py", input=dict(niche=P("species_niche.csv"), variants=P("variants.csv"), samples=P("samples.csv"), relabund=rel, lobo_best=LOBO),
                output={n: P(n + ".csv") for n in MODULES}, params=dict(cfg=NC, fundamental=True), wildcards=dict(variable="temp"))
     check(*[n + ".csv" for n in MODULES])
@@ -90,7 +90,7 @@ def figures():
             "fig_niche": (dict(calls=P("calls.csv"), fit=P("calibration_fit.csv")), pr),
             "fig_niche_calibration": (dict(models=P("calibration_models.csv"), fit=P("calibration_fit.csv"), phylum_offsets=P("offsets_phylum.csv"),
                                            points=P("calibration_points.csv"), comparison=P("call_comparison.csv")), pr),
-            "fig_niche_filtering": (dict(funnel=P("sample_funnel.csv"), variant_summary=P("variant_summary.csv"), calls=P("calls.csv")), dict(pr, cfg=NC)),
+            "fig_niche_filtering": (dict(funnel=P("sample_funnel.csv"), models=P("models.csv"), variant_summary=P("variant_summary.csv"), calls=P("calls.csv")), dict(pr, cfg=NC)),
             "fig_niche_uncertainty": (dict(calls=P("calls.csv"), components=P("uncertainty_components.csv"), z_check=P("z_check.csv")), pr),
             "fig_niche_reliability": (dict(reliability=P("reliability.csv"), reliability_by_n=P("reliability_by_n.csv"), threshold_sensitivity=P("threshold_sensitivity.csv")), pr),
             "fig_niche_breadth": (dict(calls=P("calls.csv")), pr),
