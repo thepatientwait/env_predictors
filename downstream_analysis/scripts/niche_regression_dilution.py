@@ -8,7 +8,8 @@ Regression calibration (the simplest correction): fit the offset on the same kin
 OGT model's family-held-out (cross-validated) prediction exists (`scheme == family` in the OGT evaluation predictions: the species' family was not in
 the training data, as for a new species). The offset is regressed on that prediction instead of on the measured optimum.
 
-Outputs (regression_dilution.csv, one row per fit): predictor, n, intercept, slope, robust SD of the residuals, and for the species with a predicted
+Outputs: regression_dilution_points.csv (calibration species: measured and cross-validated optimum, realised median; for the figure) and
+regression_dilution.csv (one row per fit): predictor, n, intercept, slope, robust SD of the residuals, and for the species with a predicted
 optimum the mean expected offset under the fit and the number of species whose expected offset differs by > 1 and > 2 degrees from the current model;
 plus the reliability of the predictor on the calibration species (correlation and slope of measured on cross-validated optimum).
 """
@@ -59,6 +60,8 @@ def main():
     slope_meas_on_cv = float(np.polyfit(xc, xm, 1)[0])
     rows[1].update(corr_measured_vs_cv_optimum=float(np.corrcoef(xm, xc)[0, 1]), slope_measured_on_cv_optimum=slope_meas_on_cv,
                    sd_measured_optimum=float(xm.std()), sd_cv_optimum=float(xc.std()))
+    if snakemake.output.get("points"):             # optional: rule definitions from before 2026-10-30 have no such output
+        cal.select("taxonomy", "ogt_measured", "ogt_cv", "realised_q50").write_csv(snakemake.output["points"])
     out = pl.DataFrame(rows, infer_schema_length=None)
     os.makedirs(os.path.dirname(snakemake.output["dilution"]), exist_ok=True)
     out.write_csv(snakemake.output["dilution"])

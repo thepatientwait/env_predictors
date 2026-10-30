@@ -35,6 +35,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from scipy.stats import spearmanr
 
+from common import model_zoo
 from common.conformal import bin_index, binned_quantiles, conformal_quantile, quantile_bin_edges
 from log_config import configure_logger
 
@@ -122,8 +123,12 @@ def main():
         warnings.simplefilter("ignore")
         model = pickle.load(open(snakemake.input["model"], "rb"))
     Xtr = train.select(features).fill_null(0.0).to_numpy().astype(np.float32)
-    leaves_tr = model.apply(Xtr)
+    forest = model_zoo.has_trees(model)         # leaf support exists for forests only; other model types get NaN (diagnostic column)
+    if forest:
+        leaves_tr = model.apply(Xtr)
     def support(M):
+        if not forest:
+            return np.full(len(M), np.nan)
         lv = model.apply(M)
         out = np.zeros(len(M))
         for t, est in enumerate(model.estimators_):

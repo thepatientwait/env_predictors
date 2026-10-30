@@ -11,8 +11,8 @@ downstream_analysis:
     ogt: true
     # realised-vs-fundamental temperature niche (needs model_training OGT outputs)
     niche: true
-    models:
-      - rf
+    # model types: inherited from model_training (workflow.models, or the shared test_subset's models); set a list here to override
+    models: null
     # feature types whose sub_type is a taxonomic rank rather than <aggregate>~<weight>
     taxonomic_feature_types:
       - rank_relabund
@@ -28,7 +28,7 @@ downstream_analysis:
     tail_models: [tail_models]
     ogt: [ogt, ogt_detail, traits]
     gridded: [gridded_experiments]
-    niche: [niche, niche_calibration, niche_filtering, niche_uncertainty, niche_reliability, niche_breadth, niche_enrichment, niche_range_models]
+    niche: [niche, niche_calibration, niche_filtering, niche_uncertainty, niche_reliability, niche_breadth, niche_enrichment, niche_range_models, niche_degenerate]
 
   scoring:
     # combined score = (test R2 + mean LOGO R2) / 2, LOGO R2 averaged over the factors below
@@ -144,7 +144,7 @@ downstream_analysis:
       # Koldaeva & Szollosi paper (Zenodo 10.5281/zenodo.21018005): annotation_subsets: {eggnog: data/paper_cogs.txt}
       annotation_subsets: {}
 
-  # which unlabelled samples can be predicted well? (scripts/applicability_domain.py; explained in docs/analysis_steps.md)
+  # which unlabelled samples can be predicted well? (scripts/applicability_domain.py; explained in docs/analyses/applicability.md)
   applicability:
     # targets whose unlabelled samples are restricted to those whose value in this metadata column also occurs among the labelled
     # samples of the target (left join on the training metadata); samples without a value are excluded. Predictions are still made

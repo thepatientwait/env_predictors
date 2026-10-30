@@ -18,6 +18,7 @@ downstream_analysis:
       best_strategy_csv: "results/model_selection/tables/best_strategy.csv"
       top_models_csv: "results/model_selection/tables/top_models.csv"
       top_models_by_group_csv: "results/model_selection/tables/top_models_by_group.csv"
+      model_types_csv: "results/model_selection/tables/model_types.csv"
       model_coverage: "results/model_selection/tables/coverage/{feature_type}/{sub_type}~{target}.csv"
       baselines_csv: "results/model_selection/tables/baselines.csv"
       conformal_csv: "results/conformal/tables/conformal_coverage.csv"

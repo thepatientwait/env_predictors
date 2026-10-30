@@ -20,6 +20,7 @@ import polars as pl
 from sklearn.base import clone
 from sklearn.model_selection import GroupKFold
 
+from common import model_zoo
 from common.harness import metrics_table, paired_table
 from log_config import configure_logger
 
@@ -58,7 +59,7 @@ def run_round(base, sets, tr, te, y):
     for name, (M, cols) in sets.items():
         m = fit(base, M[tr], y[tr])
         out[f"single:{name}"] = m.predict(M[te])
-        tops[name] = np.argsort(-m.feature_importances_)
+        tops[name] = np.argsort(-model_zoo.feature_importance(m))
     for k in KS:
         parts_tr, parts_te = [], []
         for name, (M, cols) in sets.items():

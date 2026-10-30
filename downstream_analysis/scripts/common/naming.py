@@ -18,8 +18,8 @@ FEATURE_COLORS = {
 
 TARGET_LABELS = {"ph": "pH", "oxy": "Oxygen", "temp": "Temperature"}
 TARGET_UNITS = {"ph": "pH", "oxy": "\u00b5mol/kg", "temp": "\u00b0C"}
-MODEL_LABELS = {"rf": "Random forest", "gb": "Gradient boosting"}
-MODEL_MARKERS = {"rf": "o", "gb": "v"}
+MODEL_LABELS = {"rf": "Random forest", "gb": "Gradient boosting", "ridge": "Ridge regression", "en": "Elastic net", "mlp": "Neural network (MLP)"}
+MODEL_MARKERS = {"rf": "o", "gb": "v", "ridge": "s", "en": "D", "mlp": "^"}
 
 FACTOR_LABELS = {
     "domain": "Domain",

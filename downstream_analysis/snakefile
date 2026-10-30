@@ -99,7 +99,7 @@ def niche_fig(name):
     """File of the figure variable's niche results (used by the niche_* figure and table rules)."""
     return f"{NICHE_DIR}/{NICHE_FIG_VAR}/{name}"
 GROUP_FACTORS = _inherit("group_factors")
-MODELS = CFG_WORKFLOW["models"]
+MODELS = list(CFG_WORKFLOW["models"] or (TEST_SUBSET.get("models") if TEST_SUBSET and TEST_SUBSET.get("models") else _inherit("models")))
 TAXONOMIC_TYPES = CFG_WORKFLOW["taxonomic_feature_types"]
 
 FEATURES_ROOT = resolve_env_path(SHARED_MT["features"]["sample_dir"], ENV_ROOT)
@@ -159,7 +159,7 @@ if OGT_ON:
     FIGURES += ["ogt", "ogt_detail"]
     PUB_TABLES += ["ogt_performance"]
 if NICHE_ON and NICHE_FIG_VAR in NICHE_FUND_VARS:
-    FIGURES += ["niche", "niche_calibration", "niche_filtering", "niche_uncertainty", "niche_reliability", "niche_breadth", "niche_enrichment"]
+    FIGURES += ["niche", "niche_calibration", "niche_filtering", "niche_uncertainty", "niche_reliability", "niche_breadth", "niche_enrichment", "niche_degenerate"]
     PUB_TABLES += ["niche_disagreements", "niche_calibration", "niche_variants", "niche_enrichment"]
     if CFG_NICHE["range_models"].get("enabled", False):
         FIGURES.append("niche_range_models")
@@ -335,6 +335,10 @@ rule all:
     input:
         NICHE_GENERIC_FILES,
         NICHE_DIAG_FILES,
+        # checkpoint outputs requested explicitly: a checkpoint is otherwise only scheduled when something reads its CURRENT output, so a new
+        # output (or a new upstream rule such as model_coverage) would not be planned for an up-to-date results directory
+        OUT["top_models_csv"], OUT["top_models_by_group_csv"], OUT["model_types_csv"],
+        [OUT["model_coverage"].format(**k) for k in COVERAGE_KEYS],
         [f for n in FIGURES for f in fig_files(n)],
         [f for n in PUB_TABLES for f in table_files(n)],
         pred_fig_files,
@@ -540,6 +544,7 @@ checkpoint select_models:
         best_strategy = OUT["best_strategy_csv"],
         top_models    = OUT["top_models_csv"],
         top_by_group  = OUT["top_models_by_group_csv"],
+        model_types   = OUT["model_types_csv"],
     params:
         logfile = "logs/select_models.log",
         exclude_feature_types = CFG_SCORING["top_model_exclude_feature_types"],
@@ -672,6 +677,7 @@ rule fig_validation_ladder:
         logfile = "logs/fig_validation_ladder/{style}~{ext}.log",
         style = style_file, vis = vis_params, targets = TARGETS,
         factors = [f for f in GROUP_FACTORS if f != "domain"],
+        model = "rf" if "rf" in MODELS else MODELS[0],
     threads: 1
     retries: rule_resources("figures")["retries"]
     resources:
@@ -1774,6 +1780,7 @@ rule niche_regression_dilution:
         ogt_predictions = mt_path(MT_PATHS["ogt"]["evaluation_predictions"]).format(ogt_features=CFG_NICHE["ogt_features"], ogt_target="ogt"),
     output:
         dilution = niche_out("regression_dilution.csv"),
+        points   = niche_out("regression_dilution_points.csv"),
     params:
         logfile = "logs/niche_regression_dilution/{variable}.log",
         cfg = CFG_NICHE,
@@ -1902,6 +1909,9 @@ rule fig_niche_calibration:
         phylum_offsets = niche_fig("offsets_phylum.csv"),
         points         = niche_fig("calibration_points.csv"),
         comparison     = niche_fig("call_comparison.csv"),
+        sensitivity    = niche_fig("call_sensitivity.csv"),
+        dilution       = niche_fig("regression_dilution.csv"),
+        dilution_points = niche_fig("regression_dilution_points.csv"),
     output:
         fig_out("niche_calibration")
     params:
@@ -1979,6 +1989,27 @@ rule fig_niche_filtering:
         env("plots")
     script:
         "scripts/fig_niche_filtering.py"
+
+
+rule fig_niche_degenerate:
+    input:
+        scores     = OUT["model_scores_csv"],
+        diagnostic = niche_fig("degenerate_diagnostic.csv"),
+    output:
+        fig_out("niche_degenerate")
+    params:
+        logfile = "logs/fig_niche_degenerate/{style}~{ext}.log",
+        style = style_file, vis = vis_params,
+        degenerate = CFG_SCORING["degenerate"], targets = TARGETS,
+    threads: 1
+    retries: rule_resources("figures")["retries"]
+    resources:
+        mem_mb  = rule_resources("figures")["mem_mb"],
+        runtime = rule_resources("figures")["runtime"],
+    conda:
+        env("plots")
+    script:
+        "scripts/fig_niche_degenerate.py"
 
 
 rule fig_niche_uncertainty:

@@ -29,6 +29,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestClassifi
 from sklearn.isotonic import IsotonicRegression
 from sklearn.model_selection import GroupKFold
 
+from common import model_zoo
 from common.harness import metrics_table, paired_table
 from log_config import configure_logger
 
@@ -75,7 +76,7 @@ def fit_rf(base, X, y, w=None):
     m = make_rf(base)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        m.fit(X, y, sample_weight=w)
+        model_zoo.fit_weighted(m, X, y, w)
     return m
 
 

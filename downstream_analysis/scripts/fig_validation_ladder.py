@@ -16,15 +16,16 @@ OUTPUTS = list(snakemake.output)
 STYLE, VIS = snakemake.params["style"], snakemake.params["vis"]
 TARGETS = list(snakemake.params["targets"])
 FACTORS = [f for f in snakemake.params["factors"]]
+MODEL = snakemake.params["model"]      # the ladder shows ONE model type (the reference); other types are compared in model_selection
 
 
 def main():
     apply_style(STYLE)
-    cv = pl.read_csv(snakemake.input["cv"]).select("feature_type", "sub_type", "target", pl.lit("Random\nCV").alias("rung"), pl.col("r2"))
-    test = pl.read_csv(snakemake.input["test"]).select("feature_type", "sub_type", "target", pl.lit("Grouped\ntest split").alias("rung"), pl.col("r2"))
-    logo = pl.read_csv(snakemake.input["logo"], schema_overrides={"comment": pl.Utf8}).filter(pl.col("factor").is_in(FACTORS)).select(
+    cv = pl.read_csv(snakemake.input["cv"]).filter(pl.col("model") == MODEL).select("feature_type", "sub_type", "target", pl.lit("Random\nCV").alias("rung"), pl.col("r2"))
+    test = pl.read_csv(snakemake.input["test"]).filter(pl.col("model") == MODEL).select("feature_type", "sub_type", "target", pl.lit("Grouped\ntest split").alias("rung"), pl.col("r2"))
+    logo = pl.read_csv(snakemake.input["logo"], schema_overrides={"comment": pl.Utf8}).filter(pl.col("factor").is_in(FACTORS) & (pl.col("model") == MODEL)).select(
         "feature_type", "sub_type", "target", pl.col("factor").replace(FACTOR_LABELS).map_elements(lambda f: f"LOGO\n{f.lower()}", return_dtype=pl.Utf8).alias("rung"), "r2")
-    df = add_labels(pl.concat([cv, test, logo], how="vertical_relaxed").with_columns(pl.lit("rf").alias("model"), pl.lit(None, dtype=pl.Utf8).alias("aggregate"), pl.lit(None, dtype=pl.Utf8).alias("weight")))
+    df = add_labels(pl.concat([cv, test, logo], how="vertical_relaxed").with_columns(pl.lit(MODEL).alias("model"), pl.lit(None, dtype=pl.Utf8).alias("aggregate"), pl.lit(None, dtype=pl.Utf8).alias("weight")))
     rungs = ["Random\nCV", "Grouped\ntest split"] + [f"LOGO\n{FACTOR_LABELS.get(f, f).lower()}" for f in FACTORS]
     base = pl.read_csv(snakemake.input["baselines"])
 

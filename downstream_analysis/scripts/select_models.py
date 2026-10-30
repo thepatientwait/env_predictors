@@ -19,6 +19,7 @@ TOP_MODELS = snakemake.output["top_models"]
 EXCLUDE = list(snakemake.params["exclude_feature_types"])
 GROUPS = {g: list(v) for g, v in snakemake.params["model_groups"].items()}
 TOP_BY_GROUP = snakemake.output["top_by_group"]
+MODEL_TYPES = snakemake.output["model_types"]
 
 # deterministic ordering: score, then test r2, then names (nulls last)
 ORDER = ["score", "test_r2", "feature_type", "sub_type", "model"]
@@ -37,8 +38,29 @@ def group_of(feature_type):
     return "genome"
 
 
+def model_type_summary(scores):
+    """Per target and model type: how it does across the feature sets (the basis for keeping or dropping a model type).
+
+    Per feature set (feature type + sub type) the model types are ranked by score; `wins` counts the feature sets where the type ranks first.
+    """
+    key = ["feature_type", "sub_type", "target"]
+    ranked = scores.with_columns(pl.col("score").rank("min", descending=True).over(key).alias("_rank"),
+                                 pl.len().over(key).alias("_n_models"))
+    return (ranked.group_by(["target", "model"]).agg(
+        pl.len().alias("n_feature_sets"),
+        pl.col("score").mean().alias("mean_score"), pl.col("score").median().alias("median_score"), pl.col("score").max().alias("max_score"),
+        pl.col("test_r2").mean().alias("mean_test_r2"), pl.col("logo_r2").mean().alias("mean_logo_r2"),
+        ((pl.col("_rank") == 1) & (pl.col("_n_models") > 1)).sum().alias("wins"),
+        pl.col("excluded_degenerate").sum().alias("n_excluded_degenerate") if "excluded_degenerate" in scores.columns else pl.lit(0).alias("n_excluded_degenerate"))
+        .sort(["target", "mean_score"], descending=[False, True]))
+
+
 def main():
     scores = pl.read_csv(SCORES).drop_nulls("score")
+    types = model_type_summary(scores)
+    os.makedirs(os.path.dirname(MODEL_TYPES), exist_ok=True)
+    types.write_csv(MODEL_TYPES)
+    logger.info("model types:\n" + str(types))
     if "excluded_degenerate" in scores.columns:
         dropped = scores.filter(pl.col("excluded_degenerate")).select("feature_type", "sub_type", "target").unique().height
         logger.info(f"{dropped} feature set x target combinations excluded for degenerate predictions")

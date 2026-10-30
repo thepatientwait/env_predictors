@@ -73,6 +73,17 @@ def analysis():
                output=dict(enrichment=P("enrichment.csv"), traits=P("trait_associations.csv")), params=dict(cfg=NC), wildcards=dict(variable="temp"))
     check("enrichment.csv", "trait_associations.csv")
     # a variable without a genome-based niche (oxygen / pH) skips the fundamental parts
+    # regression dilution (cross-validated OGT predictions) and the degenerate-prediction diagnostic
+    run_script("niche_regression_dilution.py", input=dict(calls=P("calls.csv"), species_map=os.path.join(DW, "data", "globdb", "globdb_species_map.csv"),
+                                                          ogt_predictions=OGT + "ogt_predictions.csv"),
+               output=dict(dilution=P("regression_dilution.csv"), points=P("regression_dilution_points.csv")), params=dict(cfg=NC))
+    check("regression_dilution.csv", "regression_dilution_points.csv")
+    open(P("models_diag.csv"), "w").write("slot,feature_type,sub_type,target,model,group\nbest,stand-in,best,temp,rf,genome\nalt,rank_relabund,genus,temp,rf,taxonomy\n")
+    run_script("niche_degenerate_diagnostic.py", input=dict(samples=P("samples.csv"), models=P("models_diag.csv"), relabund=rel),
+               output=dict(diagnostic=P("degenerate_diagnostic.csv")),
+               params=dict(cfg=NC, feature_pattern=os.path.join(DW, "outputs", "features", "sample", "{feature_type}", "{sub_type}.csv"),
+                           train_pattern=os.path.join(MT, "data", "selected_features", "train", "{feature_type}", "{sub_type}~{target}.csv")))
+    check("degenerate_diagnostic.csv")
     os.makedirs(P("nofund"), exist_ok=True)
     run_script("realised_niche.py", input=dict(samples=P("samples.csv"), relabund=rel, species_map=[], ogt=[], metrics_ogt=[], metrics_tmin=[], metrics_tmax=[]),
                output=dict(niche=P("nofund/species_niche.csv"), variants=P("nofund/variants.csv")), params=dict(cfg=NC, variable="oxy", fundamental=False), wildcards=dict(variable="oxy"))
@@ -86,10 +97,15 @@ def figures():
         vp = {**{k: v for k, v in vis.items() if k != "styles"}, **vis["styles"][st]}
         pr = dict(style=style, vis=vp)
         os.makedirs(P("figs"), exist_ok=True)
+        if not os.path.exists(P("scores_stub.csv")):      # stand-in model scores: real feature sets, random degenerate shares
+            sc = pl.read_csv(os.path.join(D, "results", "model_selection", "tables", "model_scores.csv")).select("feature_type", "sub_type", "target")
+            sc.with_columns(pl.Series("degenerate_share", np.random.default_rng(1).uniform(0, 0.05, sc.height))).write_csv(P("scores_stub.csv"))
         jobs = {
             "fig_niche": (dict(calls=P("calls.csv"), fit=P("calibration_fit.csv")), pr),
             "fig_niche_calibration": (dict(models=P("calibration_models.csv"), fit=P("calibration_fit.csv"), phylum_offsets=P("offsets_phylum.csv"),
-                                           points=P("calibration_points.csv"), comparison=P("call_comparison.csv")), pr),
+                                           points=P("calibration_points.csv"), comparison=P("call_comparison.csv"), sensitivity=P("call_sensitivity.csv"),
+                                           dilution=P("regression_dilution.csv"), dilution_points=P("regression_dilution_points.csv")), pr),
+            "fig_niche_degenerate": (dict(scores=P("scores_stub.csv"), diagnostic=P("degenerate_diagnostic.csv")), dict(pr, degenerate=CFG["scoring"]["degenerate"], targets=["ph", "temp", "oxy"])),
             "fig_niche_filtering": (dict(funnel=P("sample_funnel.csv"), models=P("models.csv"), variant_summary=P("variant_summary.csv"), calls=P("calls.csv")), dict(pr, cfg=NC)),
             "fig_niche_uncertainty": (dict(calls=P("calls.csv"), components=P("uncertainty_components.csv"), z_check=P("z_check.csv")), pr),
             "fig_niche_reliability": (dict(reliability=P("reliability.csv"), reliability_by_n=P("reliability_by_n.csv"), threshold_sensitivity=P("threshold_sensitivity.csv")), pr),
