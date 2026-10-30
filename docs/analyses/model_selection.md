@@ -36,7 +36,7 @@ Subset values (temperature, unlabelled samples): phylum 0.9 %, class 1.1 %, orde
 family 2.2 %, kegg 2.5 %, genus 4.3 %. With 2 % the genus and family taxonomy models and kegg are excluded; the threshold is a config value, not a
 statistical constant.
 
-Established practice: no single standard test exists. Related ideas are applicability-domain coverage (the share of samples a model may predict),
+Figure `niche_degenerate` (panel A) shows the degenerate share of every candidate model. Established practice: no single standard test exists. Related ideas are applicability-domain coverage (the share of samples a model may predict),
 duplicate-input detection, and per-sample feature-coverage scores; `model_coverage` combines the first two, and the niche diagnostic
 (`niche_degenerate_diagnostic`) checks the third (richness, Shannon index, selected-feature presence; Mann-Whitney U and AUC).
 
@@ -45,3 +45,16 @@ duplicate-input detection, and per-sample feature-coverage scores; `model_covera
 `scoring.model_groups` lists feature types of the *taxonomy* group (`rank_relabund`); all other feature types form the *genome* group.
 `select_models` also writes `top_models_by_group.csv` (best eligible model of each target and group). The niche analysis uses it to compare a
 taxonomy-only with a genome-feature sample model (`docs/analyses/niche.md` section 1).
+
+## Comparison of models
+
+`inventory` validates inputs; `collect_*` recompute metrics from raw predictions with bootstrap CIs; `score_models`
+combines test R2 and mean LOGO R2 (`combined = (test + LOGO)/2`, LOGO excluding `domain`, and `organism` for
+oxygen); `select_models` (a checkpoint) picks the best strategy per feature type and the top model per target. Train
+CV is shown but is not part of the score. The **validation ladder** shows R2 falling from random CV to the grouped
+test split to LOGO, next to metadata-only **baselines** (mean, domain/organism means, a random forest on
+lat/lon/depth). The **error analysis** shows where the top model is biased (domain, latitude, depth, year).
+
+## Model types
+
+`model_types.csv` (written by `select_models`) summarises each model type per target across the feature sets: number of feature sets, mean, median and maximum score, mean test and LOGO R2, `wins` (feature sets where the type ranks first) and the number of exclusions for degenerate predictions. Use it with the `model_selection` figure (one marker per model type) to decide which types to keep; the types are rf, gb, ridge, en and mlp (`docs/analyses/features_and_models.md`).

@@ -51,7 +51,7 @@ same output to identical inputs; for the genus model these are the samples that 
 for about 2,800 samples). Such values carry no sample-specific information and put a spike into the niche of every species found in those samples.
 Measured labels are never flagged.
 
-*Domain class*: from the applicability analysis of the best model (`docs/analysis_steps.md` section 6). Samples outside the domain are less
+*Domain class*: from the applicability analysis of the best model (`docs/analyses/applicability.md`). Samples outside the domain are less
 reliable. The same classes are used for `alt` (the alt model has no applicability analysis of its own). Prediction half-widths are model diagnostics
 and are NOT used to select or weight samples: an earlier `soft` filter that down-weighted by half-width was removed (2026-10-30; its weights were
 constant because the distance-based half-width saturates at one value, and the value-based half-width would shrink the niche tails by construction).
@@ -185,7 +185,15 @@ check is applied at model selection (`docs/analyses/model_selection.md`).
 * `realised_range_models`: random forests (100 trees, `min_samples_leaf` 3, family-grouped 5-fold CV) predicting q05, q50, q95 and breadth from genome
   features, a taxonomy-only baseline and a linear model on the predicted Tmin / OGT / Tmax. Heavy: submit with mqsub.
 
-## 11. Known limitations
+## 11. Figures
+
+`results/niche/figures/{print,duotone}/`: `niche` (realised against fundamental optimum; offset histograms), `niche_calibration` (A offset against optimum,
+B cross-validated error of the four offset models, C offsets by phylum, D legacy against calibrated flags, E how strict is the rule (flags when one
+ingredient is changed), F regression dilution), `niche_filtering` (samples and species per variant, agreement with independent information, best against
+alt), `niche_uncertainty`, `niche_reliability`, `niche_breadth`, `niche_enrichment`, `niche_degenerate` (degenerate share per candidate model and the
+richness / coverage comparison), `niche_range_models`. `docs/decisions.md` says which panels inform which open decision.
+
+## 12. Known limitations
 
 * Realised niches are built from PREDICTED sample values (shrunk towards the training mean; a random forest cannot predict outside the measured range).
 * The calibration species (measured optimum, 2.2 % of species) are not a random sample of species.

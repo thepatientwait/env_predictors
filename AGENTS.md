@@ -26,7 +26,7 @@ context-file edits in the same commit as the work (or a following `docs: context
 
 Rules for the files: keep them short and current (prune done items from TODO into HISTORY; delete obsolete MEMORY entries),
 use dates as `YYYY-MM-DD`, state facts verified in the repo or logs and mark guesses as such. Do not duplicate
-`docs/analysis_steps.md` or the READMEs; link to them.
+`docs/analyses/*.md` or the READMEs; link to them.
 
 ## Conventions
 
