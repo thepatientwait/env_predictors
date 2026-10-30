@@ -1,6 +1,6 @@
 # Architecture
 
-Top-level overview is in `README.md`; method detail in `docs/analysis_steps.md`. This file is the map for agents.
+Top-level overview is in `README.md`; method detail in `docs/analyses/` (`overview.md` first; `docs/analysis_steps.md` is only an index). This file is the map for agents.
 
 ## Data flow
 
@@ -52,6 +52,7 @@ pickles, LOGO predictions); paths in `paths.yaml`.
 - Analyses (script = `scripts/<name>.py`): conformal (`conformal_coverage`, `distance_conformal`), `applicability_domain`,
   `predict_unlabelled`, `baselines`, `ensemble_eval`, `feature_ensemble`, `group_models`, `tail_models`, niche (`realised_niche`,
   `loso_niche`, `realised_range_models`), OGT (`ogt_analysis`), `trait_correlations`; each `fig_*` rule has `fig_<name>.py`.
+- Model types: `scripts/training/model_zoo.py` (rf, gb, ridge, en, mlp; copies in the other script directories) builds estimators and reads importances; `workflow.models` (model_training/config.yaml) lists them, the shared `test_subset.models` pins fewer, downstream inherits. `select_models` also writes `model_types.csv`.
 - Niche (per variable in `niche.variables`, wildcard `{variable}`, files `results/niche/tables/<variable>/`): `niche_samples` (sample table: values of the best and the alternative model (top model of the other model group), degenerate/domain flags, models.csv)
   -> `realised_niche` (all variants + fundamental niche) -> `niche_uncertainty` (bootstrap) -> `niche_calibration` (temperature only: expected offset, calls) ->
   `niche_validation` / `niche_enrichment` / `realised_range_models`; shared code `scripts/common/niche.py`; figures `niche*` read `niche.figure_variable`. `niche_pred`/`niche_lobo`

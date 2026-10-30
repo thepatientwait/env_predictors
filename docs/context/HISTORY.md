@@ -2,6 +2,11 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-10-30 (later)
+- Model types: `ridge` added; `en` and `mlp` hyperparameter grids written; all five types (rf, gb, ridge, en, mlp) go through one factory `model_zoo.py` (scaled types are impute + standardise + model Pipelines; importances normalised to sum 1; LOGO, grid search, gridded experiment, feature ensembles, tail models and applicability domain made type-aware). `workflow.models` in model_training/config.yaml, `test_subset.models: [rf, ridge]`, downstream inherits. `select_models` writes `model_types.csv`. Tested on real selected-feature tables (ridge/en CV R2 0.80 on genome_spot temperature, 0.52 on genus; mlp 0.86), `tests/test_model_zoo.py`.
+- Docs: `docs/analysis_steps.md` split into `docs/analyses/*.md` + `docs/running.md` (index left in place); `docs/decisions.md` maps each open decision to figure panels. New figure panels: `niche_calibration` E (flag-rule sensitivity) and F (regression dilution), new figure `niche_degenerate`.
+- A downstream run queued from an older snakefile revision (16:49) needs cancelling: it cannot find `top_models_by_group.csv`.
+
 ## 2026-10-30
 - Niche rework (user decisions after reviewing the niche walkthrough): `tax` slot replaced by `alt` = top model of the OTHER model group
   (taxonomy = rank_relabund vs genome; `select_models` writes `top_models_by_group.csv`); `soft` filter and half-width weights removed; `loso_niche` generalised to the top taxonomy rank;

@@ -9,14 +9,15 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 - [~] Visualisation OOM fix: `mem_mb` 2000 committed (d57d1f6). Rerun `serpent --rerun-triggers mtime --keep-going` in
       `model_training/` (add `--config test_subset=true` for the subset); check `~/qsub_logs/<date>/` for remaining `cgroup/OOM`. (USER runs)
 - [~] **Niche rework 2026-10-30 is coded, smoke-tested and dry-run clean; not run on real inputs.** Sequence (all USER runs, `test_subset` everywhere):
-      (1) `model_training` `--config test_subset=true` trains the new rank_relabund models (phylum, class, order, family; genus exists);
-      (2) `downstream_analysis`: `serpent -R score_models --keep-going --config test_subset=true` (plans `model_coverage` for all feature sets, then select_models and the whole niche chain; existing results were already moved to the new layout with `scripts/migrate_results_layout.py --apply`).
+      (1) `model_training` `--config test_subset=true` trains the new rank_relabund models (phylum, class, order, family; genus exists) and now also `ridge` (shared test_subset models: rf, ridge; full run: rf, gb, ridge, en, mlp). The run started 16:25 on 2026-10-30 was planned with rf only;
+      (2) `downstream_analysis`: `serpent --keep-going --config test_subset=true` (plain: `rule all` now lists the coverage tables and the checkpoint outputs, so model_coverage -> score_models -> select_models -> niche are planned; cancel any downstream job queued from an older snakefile revision first; existing results were already moved to the new layout with `scripts/migrate_results_layout.py --apply`).
       Then check: `results/model_selection/tables/model_scores.csv` (`degenerate_share`, `excluded_degenerate`) and the log of `score_models` (which models are excluded at 2 %);
       `results/niche/tables/temp/models.csv` (best vs alt); `degenerate_diagnostic.csv`; `call_sensitivity.csv`; `regression_dilution.csv`; `z_check.csv` (if SD(z) > 1 set `niche.uncertainty.se_inflation`);
       `variant_summary.csv` / figure `niche_filtering` (do best vs alt or the strict filter change the niches? pick `headline`); `call_comparison.csv`; `niche_enrichment`.
 - [ ] DECIDE (niche calibration): the flag rule marks 2 of 36,006 species vs 4,431 legacy because BH over 36,006 tests meets a denominator whose tau absorbs the population scatter (`call_sensitivity.csv`, `docs/analyses/niche.md` section 4). Choose the question ("colder than typical" vs "outlier from typical scatter"), then rule, FDR scope, or tau definition. Also decide whether the flags use the regression-calibrated offset (`regression_dilution.csv`: slope -0.33 vs -0.13).
 - [ ] Review `scoring.degenerate.max_share` (0.02) once all ranks are scored; consider a feature-coverage criterion beyond identical rows.
-- [ ] Docs: move the remaining sections of `docs/analysis_steps.md` into `docs/analyses/<analysis>.md` (one per analysis, listed in `docs/analyses/overview.md`); review `docs/terminology.md` (draft by the agent) together.
+- [ ] Review `docs/terminology.md` (agent draft) together with the agent, then rename old terms in code (`call`, `tax`, `disagrees`); user postponed this 2026-10-30.
+- [ ] DECISIONS: `docs/decisions.md` lists each open decision with the figure panels that inform it (flag question, regression-calibrated offset, degenerate cut-off, headline variant, SE inflation, which model types to keep).
 - [ ] Decide whether publication tables should also move into per-analysis folders (now together in `results/publication/tables`).
 - [ ] Niche follow-ups: oxygen / pH realised niches (enable `niche.variables.oxy|ph` with `fundamental: false`; sample table, niches, intervals and validation
       run, but there are no figures for them yet: generalise `fig_niche_filtering|uncertainty|reliability` over variables); oxygen needs the
@@ -25,8 +26,7 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 - [~] Species-feature recompute (`data_wrangling`, output `outputs/features/species_v2/`): 35/62 batches done; USER: relaunch from YOUR OWN shell (not the sandbox) `serpent --keep-going <species_v2/nucleotide.csv> <species_v2/genome_spot.csv>` in data_wrangling/ (27 left, incl. batch 51; `species_subworkflow.jobs` is 300 now); check `python scripts/batch_monitor.py`, failed batches in `logs/dispatch/*.json`; then: When done:
       set `species_features.use_version: v1 -> v2` in `data_wrangling/config.yaml`, rerun `sample_wise_features`, then redo
       training and downstream. All current results are provisional (old features, rf only).
-- [ ] Temperature target: train temp models for the full experiment (5 test results exist for the subset), decide on keeping
-      the gb model, add other model types (gb, en, mlp) so ensembles/group comparisons use them.
+- [~] Temperature target / model types: ridge, en, mlp and gb are implemented (`model_zoo.py`; full run trains all five, subset rf + ridge). Run the full experiment, read `model_types.csv` and the `model_selection` figure, then decide which types to keep (`docs/decisions.md` section 6).
 - [ ] Run the new `fig_*` rules through snakemake for real (they were drawn with a stand-in script): `fig_ensemble`,
       `fig_ensemble_predictions`, `fig_feature_ensemble`, `fig_group_models`, `fig_tail_models`, `fig_distance_conformal`,
       `fig_conformal_bins`. Real run will rerun `select_models` first (its `top_models.csv` is stale, dated 2026-10-22).
@@ -40,14 +40,14 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
       dictionaries to recover OGT labels.
 - [ ] Realised-range models: now in the default targets (breadth added, figure `niche_range_models`); KEGG/eggNOG were OOM-killed earlier, script is leaner: watch memory.
 - [ ] Oxygen: low-end follow-up (hypoxic-habitat covariate or more low-oxygen studies); paper data from Zenodo (USER, needs
-      network; see `docs/analysis_steps.md` section 11), oxygen labels, facultative/aerotolerant definition, oxygen realised ranges.
+      network; see `docs/analyses/overview.md`, section "Planned and pending"), oxygen labels, facultative/aerotolerant definition, oxygen realised ranges.
 - [ ] Conformal extras: locally-weighted intervals (tree spread), covariate-shift-weighted calibration for unlabelled
       predictions, conformal for OGT.
 - [ ] Publication analyses remaining: SHAP/permutation, learning curves, label-noise ceiling, PERMANOVA.
 - [ ] Feature-importance panels (enable `importances` rule for the subset, port discussion figure); discussion per-feature
       maps and correlation grids.
 - [ ] USER: confirm `pixi install --all` in all three workflows; re-lock and commit lockfiles (downstream lock last changed 2026-10-21).
-- [ ] Group-model comparison on more groups once more organisms/biomes have >= 4 labelled bioprojects (analysis_steps 7c).
+- [ ] Group-model comparison on more groups once more organisms/biomes have >= 4 labelled bioprojects (`docs/analyses/overview.md`).
 
 ## Low
 
