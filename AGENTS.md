@@ -33,6 +33,9 @@ use dates as `YYYY-MM-DD`, state facts verified in the repo or logs and mark gue
 - Three Snakemake workflows run in order: `data_wrangling` -> `model_training` -> `downstream_analysis`. Run from inside
   the workflow directory. `test_subset` must be the same in all three (`--config test_subset=true`).
 - Do NOT run snakemake (or `serpent`/`snk`) to launch real runs; the user starts and restarts workflow runs from their own shell. Only run it to test code: dry runs (`-n`), `--config test_subset=true` checks, or small smoke tests. Never launch a full or cluster-submitting run.
+- Docs follow code: whenever you add or change a pipeline step, rule, config key, output or statistical method, update its analysis doc
+  (`docs/analyses/<analysis>.md`, linked from `docs/analyses/overview.md`) or the relevant README in the SAME commit. New analyses get their
+  own file under `docs/analyses/` and a line in the overview. Use the terms of `docs/terminology.md`; add new terms there.
 - Only commit when asked; match the existing terse commit style; stage only intended files.
 - The sandbox has no network and limited CPUs/RAM; submit heavy work with `mqsub` (see the global instructions).
 - Notebooks, data and generated outputs are not versioned (`.gitignore`).
