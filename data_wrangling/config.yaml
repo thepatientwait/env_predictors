@@ -66,7 +66,7 @@ data_wrangling:
       count_threads: 8
       # nested snakemake profile (path, ~ is expanded; same profile as the `serpent` alias); null = run the batch jobs locally
       profile: ~/git/hpc_scripts/snakemake_configs/aqua
-      jobs: 100
+      jobs: 300
       rerun_incomplete: true
       use_conda: true
       nolock: true

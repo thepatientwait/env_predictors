@@ -2,6 +2,9 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-10-30
+- `species_subworkflow.jobs` 100 -> 300 (cluster jobs per batch; `dispatch_slots` still 5). Corrected MEMORY: the 3 failed 2026-10-29 runs (conda 127, then mqsub python3.9 missing) ran inside the sandbox.
+
 ## 2026-10-29
 - Species-feature run stopped (batch 51 `nucleotide_counts` killed on walltime 3x; no `--keep-going`). Added progress logging + stall watchdog to `nucleotide_counts.py`, a relaunch from the agent sandbox failed (no python3.9 for mqsub_aqua: all submissions error) and was killed; nothing was queued, 35/62 batches still done. USER must relaunch with `--keep-going` (27 batches left).
 
