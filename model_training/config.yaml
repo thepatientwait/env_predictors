@@ -74,9 +74,45 @@ model_training:
     max_logo_threads: 20
 
   rule_resources:
+    # Per-job requests for the training rules (workflow_helpers -> helpers.training_resources): the peak memory / wall time of the SUCCESSFUL jobs of earlier
+    # runs (Feb-Oct 2026, v1 tables; `python tools/resource_history.py collect/summary`) times `margin`; memory doubles with every retry. A flat 48 GB / 6 h
+    # request was 10-50x too much for most jobs and too little for feature selection and the random forests on eggnog / kegg (about 40 % of those jobs
+    # were killed: exit -29 memory, 143 walltime, 1 out of memory). Models not measured yet (gb, en, mlp) take the largest measured model of the feature type.
+    job_resources:
+      margin: 1.3
+      min_mb: 2000
+      min_minutes: 15
+      max_minutes: 2880              # aqua allows at most 48 h
+      feature_selection:             # Boruta: cost grows with the number of columns
+        by_feature_type:
+          nucleotide:    {mem_gb: 1,   minutes: 20,  columns: 242}
+          genome_spot:   {mem_gb: 1,   minutes: 20,  columns: 210}
+          eggnog:        {mem_gb: 60,  minutes: 855, columns: 3576}
+          kegg:          {mem_gb: 103, minutes: 975, columns: 6099}
+          rank_relabund: {mem_gb: 108, minutes: 99}
+          default:       {mem_gb: 103, minutes: 975}
+        # a table more than 1.5x wider than the measured one (v2 genome_spot: 8,610 columns) is extrapolated from eggnog / kegg: 17 MB and 0.24 min per column
+        extrapolate: {base_mb: 2000, mb: 17.5, base_minutes: 20, minutes: 0.24, over: 1.5}
+      cv_grid_search:
+        by_feature_type:
+          nucleotide:    {mem_gb: 23, minutes: 20}
+          genome_spot:   {mem_gb: 23, minutes: 25}
+          eggnog:        {mem_gb: 31, minutes: 275}
+          kegg:          {mem_gb: 38, minutes: 470}
+          rank_relabund: {mem_gb: 23, minutes: 5}
+          default:       {mem_gb: 38, minutes: 470}
+      logo:
+        by_feature_type:
+          nucleotide:    {rf: {mem_gb: 7,  minutes: 4},   ridge: {mem_gb: 7,  minutes: 1}}
+          genome_spot:   {rf: {mem_gb: 7,  minutes: 6},   ridge: {mem_gb: 8,  minutes: 2}}
+          eggnog:        {rf: {mem_gb: 12, minutes: 150}, ridge: {mem_gb: 21, minutes: 8}}
+          kegg:          {rf: {mem_gb: 20, minutes: 575}, ridge: {mem_gb: 29, minutes: 11}}
+          rank_relabund: {rf: {mem_gb: 10, minutes: 2},   ridge: {mem_gb: 8,  minutes: 2}}
+          default:       {rf: {mem_gb: 20, minutes: 575}}
     gridded:
       threads: 8
-      mem_mb: 40000
+      mem_mb: 6000                   # measured peak 3.2 GB, 1 min
+      runtime: "1h"
       retries: 3
     ogt:
       threads: 8
@@ -94,6 +130,8 @@ model_training:
       threads: 25
       retries: 3
     logo_aggregate:
+      mem_mb: 4000                   # measured peak 0.4 GB
+      runtime: "30m"
       retries: 3
     ensemble_average:
       retries: 3
@@ -104,15 +142,19 @@ model_training:
       retries: 3
     visualisation:
       mem_mb: 2000
+      runtime: "30m"                 # measured 2 min at most
       retries: 3
     pca_plot:
       mem_mb: 4000
+      runtime: "30m"
       retries: 3
     visualisation_logo:
       mem_mb: 2000
+      runtime: "30m"
       retries: 3
     visualisation_logi:
       mem_mb: 2000
+      runtime: "30m"
       retries: 3
     importances:
       mem_mb: 1000

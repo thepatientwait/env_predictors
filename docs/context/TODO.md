@@ -29,6 +29,8 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 - [ ] Pickle-vs-refit disagreement on unlabelled samples (eggNOG oxygen r~0.76; yaml params == pickle params, cause unknown).
       Consider deterministic seeds / retraining.
 
+- [ ] **DECIDE before the full run: feature selection on the v2 `genome_spot` table** (8,610 columns, ~194 GB / ~45 h per job x 54 jobs, at the 48 h queue limit; see MEMORY 'Resources'). Options: prefilter columns (variance, correlation, or a quick importance screen) before Boruta; select once on one aggregation and reuse the columns for the other 17 sub-types; or drop the amino-acid k-mers from the Boruta input. Resource requests are now per job (`rule_resources.job_resources`, `sample_wise_features`); after the v2 subset runs, recompute the v2 coefficients with `tools/resource_history.py`.
+
 ## Medium
 
 - [ ] OGT: rerun figures with KEGG/eggNOG sets, check `ogt_detail` layout fix; `data_wrangling` must produce `ogt_preds.csv`

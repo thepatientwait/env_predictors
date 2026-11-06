@@ -35,6 +35,7 @@ from helpers import (
     with_feature_root,
 )
 from workflow_helpers import get_mem_mb, get_runtime, get_threads, partial_zip_expand
+from helpers import training_resources
 
 PATHS_SHARED          = config["shared"]["paths"]
 MT_CFG                = config["model_training"]
@@ -255,8 +256,8 @@ rule feature_selection:
     # threads: get_threads(50) # forcing through, workflow stuck on a big feature set
     retries: CFG_RULE_RESOURCES["feature_selection"]["retries"]
     resources:
-        mem_mb  = get_mem_mb(BASE_MEM_MB * CFG_RULE_RESOURCES["feature_selection"]["mem_multiplier"], TOTAL_ATTEMPTS),
-        runtime = get_runtime(CFG_RULE_RESOURCES["feature_selection"]["runtime"], TOTAL_ATTEMPTS)
+        mem_mb  = lambda wildcards, input, attempt: training_resources("feature_selection", wildcards.feature_type, None, CFG_RULE_RESOURCES["job_resources"], attempt, input.data)[0],
+        runtime = lambda wildcards, input, attempt: training_resources("feature_selection", wildcards.feature_type, None, CFG_RULE_RESOURCES["job_resources"], attempt, input.data)[1]
     conda:
         env("selection")
     script:
@@ -281,8 +282,8 @@ rule cv_grid_search:
     threads: CFG_RULE_RESOURCES["cv_grid_search"]["threads"]
     retries: CFG_RULE_RESOURCES["cv_grid_search"]["retries"]
     resources:
-        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        mem_mb      = lambda wildcards, attempt: training_resources("cv_grid_search", wildcards.feature_type, wildcards.model, CFG_RULE_RESOURCES["job_resources"], attempt)[0],
+        runtime     = lambda wildcards, attempt: training_resources("cv_grid_search", wildcards.feature_type, wildcards.model, CFG_RULE_RESOURCES["job_resources"], attempt)[1]
     conda:
         env("train")
     script:
@@ -312,8 +313,8 @@ rule logo:
     threads: CFG_RULE_RESOURCES["logo"]["threads"]
     retries: CFG_RULE_RESOURCES["logo"]["retries"]
     resources:
-        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        mem_mb      = lambda wildcards, attempt: training_resources("logo", wildcards.feature_type, wildcards.model, CFG_RULE_RESOURCES["job_resources"], attempt)[0],
+        runtime     = lambda wildcards, attempt: training_resources("logo", wildcards.feature_type, wildcards.model, CFG_RULE_RESOURCES["job_resources"], attempt)[1]
     conda:
         env("train")
     script:
@@ -341,8 +342,8 @@ rule logo_aggregate:
         aggregated = PATHS_LOGO["aggregate_output"]
     retries: CFG_RULE_RESOURCES["logo_aggregate"]["retries"]
     resources:
-        mem_mb      = get_mem_mb(BASE_MEM_MB, TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["logo_aggregate"].get("mem_mb", BASE_MEM_MB), TOTAL_ATTEMPTS),
+        runtime     = get_runtime(CFG_RULE_RESOURCES["logo_aggregate"].get("runtime", BASE_RUNTIME), TOTAL_ATTEMPTS)
     conda:
         env("train")
     script:
@@ -436,7 +437,7 @@ rule visualisation:
     retries: CFG_RULE_RESOURCES["visualisation"]["retries"]
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation"]["mem_mb"], TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        runtime     = get_runtime(CFG_RULE_RESOURCES["visualisation"].get("runtime", BASE_RUNTIME), TOTAL_ATTEMPTS)
     conda:
         env("plots")
     script:
@@ -456,7 +457,7 @@ rule visualisation_logo:
     retries: CFG_RULE_RESOURCES["visualisation_logo"]["retries"]
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logo"]["mem_mb"], TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        runtime     = get_runtime(CFG_RULE_RESOURCES["visualisation_logo"].get("runtime", BASE_RUNTIME), TOTAL_ATTEMPTS)
     conda:
         env("plots")
     script:
@@ -477,7 +478,7 @@ rule visualisation_logi:
     retries: CFG_RULE_RESOURCES["visualisation_logi"]["retries"]
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["visualisation_logi"]["mem_mb"], TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        runtime     = get_runtime(CFG_RULE_RESOURCES["visualisation_logi"].get("runtime", BASE_RUNTIME), TOTAL_ATTEMPTS)
     conda:
         env("plots")
     script:
@@ -500,7 +501,7 @@ rule pca_plot:
     retries: CFG_RULE_RESOURCES["pca_plot"]["retries"]
     resources:
         mem_mb      = get_mem_mb(CFG_RULE_RESOURCES["pca_plot"]["mem_mb"], TOTAL_ATTEMPTS),
-        runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        runtime     = get_runtime(CFG_RULE_RESOURCES["pca_plot"].get("runtime", BASE_RUNTIME), TOTAL_ATTEMPTS)
     conda:
         env("plots")
     script:
@@ -638,7 +639,7 @@ rule gridded_experiment:
     retries: CFG_RULE_RESOURCES["gridded"]["retries"]
     resources:
         mem_mb  = get_mem_mb(CFG_RULE_RESOURCES["gridded"]["mem_mb"], TOTAL_ATTEMPTS),
-        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        runtime = get_runtime(CFG_RULE_RESOURCES["gridded"].get("runtime", BASE_RUNTIME), TOTAL_ATTEMPTS)
     conda:
         env("train")
     script:

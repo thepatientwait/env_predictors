@@ -185,3 +185,39 @@ def pixi_env(workflow_dir, name, envs_dir=None, check=True):
             f"Dry runs (-n) skip this check."
         )
     return path.as_posix()
+
+
+def table_columns(path):
+    """Number of columns of a CSV file (its header line); 0 when the file does not exist yet."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.readline().count(",") + 1
+    except OSError:
+        return 0
+
+
+def training_resources(rule, feature_type, model, cfg, attempt=1, feature_table=None):
+    """``(mem_mb, minutes)`` of one model-training job from what earlier jobs of the same rule and feature type needed.
+
+    ``cfg`` is ``rule_resources.job_resources`` of model_training/config.yaml. ``cfg[rule]["by_feature_type"][feature_type]`` is ``{mem_gb, minutes}``,
+    the measured peak memory / wall time of the successful jobs, either directly or per model (``{rf: {...}, ridge: {...}}``; a model without a
+    measurement takes the largest measured one of that feature type; an unknown feature type takes ``default``). An entry that also has ``columns``
+    (the width it was measured on) is extrapolated with ``cfg[rule]["extrapolate"]`` (``base_mb + mb x columns``, ``base_minutes + minutes x columns``)
+    when ``feature_table`` has more than ``over`` times those columns. ``cfg["margin"]`` is applied to everything; memory doubles with every retry,
+    the runtime grows with the attempt number, never above ``max_minutes`` for the last attempt.
+    """
+    spec = cfg[rule]
+    by_type = spec["by_feature_type"]
+    entry = by_type.get(feature_type, by_type["default"])
+    if "mem_gb" not in entry:                                       # one entry per model
+        entry = entry[model] if model in entry else max(entry.values(), key=lambda e: (e["minutes"], e["mem_gb"]))
+    mem_mb, minutes = entry["mem_gb"] * 1024, entry["minutes"]
+    extrapolate = spec.get("extrapolate")
+    if extrapolate and entry.get("columns") and feature_table is not None:
+        columns = table_columns(feature_table) - 1
+        if columns > extrapolate["over"] * entry["columns"]:
+            mem_mb = max(mem_mb, extrapolate["base_mb"] + columns * extrapolate["mb"])
+            minutes = max(minutes, extrapolate["base_minutes"] + columns * extrapolate["minutes"])
+    mem_mb = int(max(mem_mb * cfg["margin"], cfg["min_mb"])) * 2 ** (attempt - 1)
+    minutes = int(min(max(minutes * cfg["margin"], cfg["min_minutes"]), cfg["max_minutes"] / attempt)) * attempt
+    return mem_mb, minutes

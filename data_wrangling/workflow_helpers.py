@@ -4,7 +4,7 @@ from pathlib import Path
 
 import polars as pl
 
-from helpers import get_mem_mb, get_runtime
+from helpers import get_mem_mb, get_runtime, table_columns
 
 
 EXT_PATTERN = re.compile(r"\.(fa|fna|faa)(\.gz)?$")
@@ -87,15 +87,6 @@ def build_species_manifest(manifest_path, genome_pattern, cds_pattern, protein_p
     meta = {"key": key, "n_genomes": len(accs), "batch_ids": sorted(frame["batch_id"].unique().to_list(), key=int)}
     meta_path.write_text(json.dumps(meta))
     return meta
-
-
-def table_columns(path):
-    """Number of columns of a CSV file (its header line); 0 when the file does not exist yet."""
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return handle.readline().count(",") + 1
-    except OSError:
-        return 0
 
 
 def sample_wise_resources(feature_type, agg, species_table, cfg, attempt=1):
