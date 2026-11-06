@@ -28,6 +28,18 @@ Rules for the files: keep them short and current (prune done items from TODO int
 use dates as `YYYY-MM-DD`, state facts verified in the repo or logs and mark guesses as such. Do not duplicate
 `docs/analyses/*.md` or the READMEs; link to them.
 
+## Check the latest logs first (mandatory)
+
+The context files go stale while the user runs workflows between sessions. Before you report status, plan work, or tell the user
+what to run, read the newest logs; treat `MEMORY.md` / `TODO.md` status lines as claims to verify, not facts.
+
+1. Snakemake: for each workflow, `ls -t <workflow>/.snakemake/log | head -3`, then `grep -E "steps \(|Error in rule" <log> | tail`
+   and `tail -15 <log>` (finished? failed rule? how many steps done?). Do not `find`/`grep -r` over `data/`, `outputs/` or `results/` (they are huge and time out).
+2. Rule logs: `<workflow>/logs/<rule>/*.log` (tracebacks; retries append). Cluster output: `ls ~/qsub_logs | tail`, then `~/qsub_logs/<date>/<workflow>.<rule>.*/*.ER`.
+3. Species batches: `logs/dispatch/*.json` and `outputs/features/species_v2/` timestamps.
+4. `qstat -u $USER` for jobs still running.
+5. Compare with `docs/context/MEMORY.md` ('Run status') and fix whatever is outdated, with the date and the log you read, in the same session.
+
 ## Conventions
 
 - Three Snakemake workflows run in order: `data_wrangling` -> `model_training` -> `downstream_analysis`. Run from inside

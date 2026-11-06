@@ -1,17 +1,15 @@
 # TODO (single source of truth; mirror the in-session todo list here)
 
-Last consolidated: 2026-10-30 (niche expansion 2026-10-28, niche rework 2026-10-30) (merged from 19 todo snapshots of the "env-pred 2.0" session, 2026-10-20..26, plus the
+Last consolidated: 2026-11-06 from the latest snakemake logs (see MEMORY.md 'Run status'); earlier: 2026-10-30 (niche expansion 2026-10-28, niche rework 2026-10-30) (merged from 19 todo snapshots of the "env-pred 2.0" session, 2026-10-20..26, plus the
 2026-10-27 and 2026-10-28 sessions). Status: `[ ]` open, `[~]` in progress / waiting, `[x]` done recently.
 Owner `USER` = needs network, a decision, or an action outside the sandbox.
 
 ## High
 
-- [~] Visualisation OOM fix: `mem_mb` 2000 committed (d57d1f6). Rerun `serpent --rerun-triggers mtime --keep-going` in
-      `model_training/` (add `--config test_subset=true` for the subset); check `~/qsub_logs/<date>/` for remaining `cgroup/OOM`. (USER runs)
-- [~] **Niche rework 2026-10-30 is coded, smoke-tested and dry-run clean; not run on real inputs.** Sequence (all USER runs, `test_subset` everywhere):
-      (1) `model_training` `--config test_subset=true` trains the new rank_relabund models (phylum, class, order, family; genus exists) and now also `ridge` (shared test_subset models: rf, ridge; full run: rf, gb, ridge, en, mlp). The run started 16:25 on 2026-10-30 was planned with rf only;
-      (2) `downstream_analysis`: `serpent --keep-going --config test_subset=true` (plain: `rule all` now lists the coverage tables and the checkpoint outputs, so model_coverage -> score_models -> select_models -> niche are planned; cancel any downstream job queued from an older snakefile revision first; existing results were already moved to the new layout with `scripts/migrate_results_layout.py --apply`).
-      Then check: `results/model_selection/tables/model_scores.csv` (`degenerate_share`, `excluded_degenerate`) and the log of `score_models` (which models are excluded at 2 %);
+- [x] Visualisation OOM fix: `mem_mb` 2000 (d57d1f6); the subset `model_training` run of 2026-10-30/31 completed 641/641 (3 `visualisation` and 7 `visualisation_logi` jobs failed once and were retried to success). Check `~/qsub_logs/<date>/` after the next full run.
+- [ ] **BLOCKER: `downstream_analysis` `niche_samples` (temp) failed on 2026-10-30 17:36** (`ColumnNotFoundError: real_or_pred`, 3 attempts): `pred_best` was read as a model-selection table (columns `score`, `rank_within_target`), not a predictions file. Diagnose in the snakefile (`niche_pred` -> `niche_model_spec` -> `top_row`, checkpoint `select_models`; add the resolved input paths to the rule log), fix, test with `tests/smoke_niche.py`, then rerun. Nothing in downstream has run since, so the niche rework is still untested on real inputs.
+- [~] **Niche rework 2026-10-30** is coded, smoke-tested and dry-run clean. Sequence (USER runs, `test_subset` everywhere): (1) DONE: `model_training --config test_subset=true` trained rank_relabund (phylum..genus) + ridge on the OLD v1 features (finished 2026-10-31); (2) `downstream_analysis`: `serpent --keep-going --config test_subset=true` once the blocker above is fixed (cancel any job queued from an older snakefile first). Then check:
+      `results/model_selection/tables/model_scores.csv` (`degenerate_share`, `excluded_degenerate`) and the log of `score_models` (which models are excluded at 2 %);
       `results/niche/tables/temp/models.csv` (best vs alt); `degenerate_diagnostic.csv`; `call_sensitivity.csv`; `regression_dilution.csv`; `z_check.csv` (if SD(z) > 1 set `niche.uncertainty.se_inflation`);
       `variant_summary.csv` / figure `niche_filtering` (do best vs alt or the strict filter change the niches? pick `headline`); `call_comparison.csv`; `niche_enrichment`.
 - [ ] DECIDE (niche calibration): the flag rule marks 2 of 36,006 species vs 4,431 legacy because BH over 36,006 tests meets a denominator whose tau absorbs the population scatter (`call_sensitivity.csv`, `docs/analyses/niche.md` section 4). Choose the question ("colder than typical" vs "outlier from typical scatter"), then rule, FDR scope, or tau definition. Also decide whether the flags use the regression-calibrated offset (`regression_dilution.csv`: slope -0.33 vs -0.13).
@@ -23,9 +21,7 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
       run, but there are no figures for them yet: generalise `fig_niche_filtering|uncertainty|reliability` over variables); oxygen needs the
       facultative/aerotolerant definition and the Zenodo labels for any fundamental comparison. Prediction errors in the bootstrap are drawn independently per
       sample (study-shared errors not captured). Regression dilution of the offset model (calibrated on measured optima, applied to predicted ones) is not corrected.
-- [~] Species-feature recompute (`data_wrangling`, output `outputs/features/species_v2/`): 35/62 batches done; USER: relaunch from YOUR OWN shell (not the sandbox) `serpent --keep-going <species_v2/nucleotide.csv> <species_v2/genome_spot.csv>` in data_wrangling/ (27 left, incl. batch 51; `species_subworkflow.jobs` is 300 now); check `python scripts/batch_monitor.py`, failed batches in `logs/dispatch/*.json`; then: When done:
-      set `species_features.use_version: v1 -> v2` in `data_wrangling/config.yaml`, rerun `sample_wise_features`, then redo
-      training and downstream. All current results are provisional (old features, rf only).
+- [ ] **Species features v2 are DONE (2026-11-02)**: `outputs/features/species_v2/{nucleotide,genome_spot}.csv` exist (15,007/15,007 steps). USER next: set `species_features.use_version: v1 -> v2` in `data_wrangling/config.yaml`, rerun `sample_wise_features` (`serpent --keep-going` in `data_wrangling/`), then run the FULL `model_training` and `downstream_analysis` (no `test_subset`). Everything trained so far is provisional (old features). Check the new features for NaN/low-coverage species before training.
 - [~] Temperature target / model types: ridge, en, mlp and gb are implemented (`model_zoo.py`; full run trains all five, subset rf + ridge). Run the full experiment, read `model_types.csv` and the `model_selection` figure, then decide which types to keep (`docs/decisions.md` section 6).
 - [ ] Run the new `fig_*` rules through snakemake for real (they were drawn with a stand-in script): `fig_ensemble`,
       `fig_ensemble_predictions`, `fig_feature_ensemble`, `fig_group_models`, `fig_tail_models`, `fig_distance_conformal`,

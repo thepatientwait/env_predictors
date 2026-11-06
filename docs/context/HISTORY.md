@@ -2,6 +2,9 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-11-06
+- Status audit from the latest snakemake/cluster logs (details in MEMORY.md 'Run status'): species_v2 recompute finished 2026-11-02 (use_version still v1); subset `model_training` finished 2026-10-31 (641/641, rank_relabund + ridge); the last `downstream_analysis` run (2026-10-30) died in `niche_samples` with `ColumnNotFoundError: real_or_pred` (cause open, now the top TODO blocker). Committed the pending mixed_layer / paths / docs changes (16b75bb, 4a46c2f). Added the 'check the latest logs' rule to AGENTS.md.
+
 ## 2026-11-04
 - `data_wrangling/paths.yaml`: `climatology` paths reconciled with the snakefile and the files on disk (`mld_mask` -> `woa/woa18/mld`, `woa_do`/`woa_temp` -> `woa/woa23/{do,temp}`). The snakefile hardcodes these constants and does not read that block, so no behaviour change.
 
