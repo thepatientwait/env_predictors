@@ -30,6 +30,11 @@ STRICT = list(CFG["strict_classes"])
 
 def load_predictions(path, name):
     df = pl.read_csv(path)
+    missing = {"acc", "value", "real_or_pred"} - set(df.columns)
+    if missing:
+        raise SystemExit(f"{path} is not a predictions table (no column {sorted(missing)}; it has {df.columns[:6]}...). When this is a model-selection table the job was "
+                         "submitted from a DAG built before select_models finished: the snakefile changed during the run, or the run started from an older "
+                         "snakefile. Rerun from the current snakefile (`serpent --keep-going`) without editing it while jobs are queued.")
     if "supported" not in df.columns:
         df = df.with_columns(pl.lit(True).alias("supported"))
     df = df.with_columns((pl.col("real_or_pred") == "real").alias("real"))
