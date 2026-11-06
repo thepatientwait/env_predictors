@@ -2,6 +2,12 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-11-04
+- `data_wrangling/paths.yaml`: `climatology` paths reconciled with the snakefile and the files on disk (`mld_mask` -> `woa/woa18/mld`, `woa_do`/`woa_temp` -> `woa/woa23/{do,temp}`). The snakefile hardcodes these constants and does not read that block, so no behaviour change.
+
+## 2026-11-02
+- `data_wrangling/scripts/mixed_layer.py`: standalone (numpy + netCDF4) `in_mixed_layer(points, mld_dir)` / `mixed_layer_depth_at` plus `download_woa_mld` (WOA18 A5B7 files renamed jan.nc ... dec.nc; WOA23 has no MLD product) and a small CLI. Rule: depth <= MLD at the nearest 1 degree cell (the old soft mask also counted the first GLODAP level at/after the MLD); missing month = mean of 12 months; cells without MLD (land, ice, freshwater lakes) use the nearest cell within 2 degrees, else unknown. `ocean_annotations.py` left untouched. Tests `data_wrangling/tests/test_mixed_layer.py` pass on the real files (download mocked: the sandbox has no network); 1M points in ~9 s.
+
 ## 2026-10-30 (later)
 - Model types: `ridge` added; `en` and `mlp` hyperparameter grids written; all five types (rf, gb, ridge, en, mlp) go through one factory `model_zoo.py` (scaled types are impute + standardise + model Pipelines; importances normalised to sum 1; LOGO, grid search, gridded experiment, feature ensembles, tail models and applicability domain made type-aware). `workflow.models` in model_training/config.yaml, `test_subset.models: [rf, ridge]`, downstream inherits. `select_models` writes `model_types.csv`. Tested on real selected-feature tables (ridge/en CV R2 0.80 on genome_spot temperature, 0.52 on genus; mlp 0.86), `tests/test_model_zoo.py`.
 - Docs: `docs/analysis_steps.md` split into `docs/analyses/*.md` + `docs/running.md` (index left in place); `docs/decisions.md` maps each open decision to figure panels. New figure panels: `niche_calibration` E (flag-rule sensitivity) and F (regression dilution), new figure `niche_degenerate`.

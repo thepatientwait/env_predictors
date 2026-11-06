@@ -59,6 +59,7 @@ Owner `USER` = needs network, a decision, or an action outside the sandbox.
 
 ## Done recently (details in HISTORY.md)
 
+- [x] 2026-11-02 Standalone `mixed_layer.py` (`in_mixed_layer`, `download_woa_mld`), tested; USER: run `python scripts/mixed_layer.py download <dir>` once outside the sandbox if the WOA18 files are needed elsewhere. 2026-11-04: `paths.yaml` climatology paths (`mld_mask`, `woa_do`, `woa_temp`) corrected to the on-disk `woa/woa18/mld`, `woa/woa23/{do,temp}`.
 - [x] 2026-10-30 Niche rework: alt model = top model of the other model group, soft filter removed, degenerate-share model selection (`model_coverage`), call sensitivity, regression-dilution check, degenerate diagnostic, results layout `results/<analysis>/{tables,figures}`, docs `docs/analyses/*` and `docs/terminology.md`.
 - [x] 2026-10-28 Niche expansion: strongest-vs-taxonomic sample model, degenerate/strict/soft filters, bootstrap intervals, calibrated offset + FDR calls, validation, enrichment, breadth, 7 new figures + 4 tables (commits fdd651e..).
 - [x] 2026-10-28 Dry-run `KeyError: 'temp'` in `fig_importances` (stale `top_models.csv`) fixed, 880ad5c.

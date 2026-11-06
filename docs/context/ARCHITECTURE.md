@@ -34,6 +34,7 @@ Rules: `ecological_samples`, `all_samples`, `ecoregions`, `ocean/land_annotation
 `dispatch_batch.py`; `species_test_batch` is an opt-in 5-genome test. Output feature tables:
 `outputs/features/sample/<feature_type>/<aggregate>~<weight>.csv` (sample-wise) and `outputs/features/species_v1|v2/`
 (`species_features.use_version` picks one). Feature types: `eggnog`, `kegg`, `genome_spot`, `nucleotide`, `rank_relabund`.
+`scripts/mixed_layer.py` is a standalone helper (no snakemake; `in_mixed_layer`, `download_woa_mld`), not used by any rule yet; `ocean_annotations.py` keeps its own soft MLD mask.
 
 ## model_training (phase 2)
 
