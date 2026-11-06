@@ -42,11 +42,11 @@ data_wrangling:
 
     climatology:
       glodap_cruise: "data/climatology/glodap/glodap_master.csv"
-      woa_do: "data/climatology/woa/do"
-      woa_temp: "data/climatology/woa/temp"
+      woa_do: "data/climatology/woa/woa23/do"
+      woa_temp: "data/climatology/woa/woa23/temp"
       glodap_ph: "data/climatology/glodap/ph.nc"
       oa_model: "data/climatology/ocean_soda/oa_model.nc"
-      mld_mask: "data/climatology/woa/mld"
+      mld_mask: "data/climatology/woa/woa18/mld"
 
     ecoregions:
       organism_encodings: "data/ecoregions/organism_encodings.csv"

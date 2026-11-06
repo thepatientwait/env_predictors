@@ -13,6 +13,7 @@ still uses an older name it is listed under "old name". Add new terms here when 
 | genome | one GlobDB genome; several can belong to one species | |
 | measured label | a sample value taken from the source data | `real` |
 | predicted value | a sample value predicted by a sample model | `pred` |
+| mixed layer depth (MLD) | depth (m) where potential density has increased by 0.125 kg m-3 relative to 10 m; WOA18 1 degree climatology, monthly; a point is *in the mixed layer* when depth <= MLD (`data_wrangling/scripts/mixed_layer.py`) | |
 
 ## Models
 

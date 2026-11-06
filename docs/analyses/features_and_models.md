@@ -33,6 +33,15 @@ whole bioprojects to train (80 %) or test (20 %), stratified over the value rang
 set of studies. `labelgrid~<t>` are gridded estimates (WOA/GLODAP ocean, OpenLandMap pH and ERA5-Land soil
 temperature on land); they are kept separate because they are modelled values, not measurements.
 
+**Mixed layer (`data_wrangling/scripts/mixed_layer.py`).** Standalone helper (numpy + netCDF4 only, no snakemake; can be copied to other projects)
+that answers "is (lat, lon, depth[, month]) inside the ocean mixed layer?": `in_mixed_layer(points, mld_dir)` returns booleans (depth <= MLD at the
+nearest 1 degree cell), `mixed_layer_depth_at` returns the MLD in metres. Source: WOA18 MLD climatology (2005-2017, `A5B7`, 1 degree); WOA23 has no MLD
+product. `download_woa_mld(out_dir)` (or `python mixed_layer.py download OUT_DIR`) fetches the files and renames them `jan.nc` ... `dec.nc`.
+A missing month uses the mean of the 12 monthly fields. Land, sea ice and freshwater lakes have no MLD (enclosed seas such as the Caspian do): such points
+take the nearest cell with an MLD within `max_distance_deg` (2) and are otherwise `False` / NaN. `ocean_annotations.py` is unchanged: it keeps its own soft
+mask (1.0 inside, 0.4 below the first GLODAP level at/after the MLD) for the pH correction. Tests: `data_wrangling/tests/test_mixed_layer.py`.
+
+
 
 ## 3. Models
 
