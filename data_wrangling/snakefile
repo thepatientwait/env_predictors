@@ -29,7 +29,7 @@ sys.path.insert(0, str(LOCAL_ROOT))
 sys.path.insert(0, str(ENV_ROOT))
 
 from helpers import create_housekeeping_dirs, get_test_subset, pixi_env, resolve_env_path, resolve_local_path
-from workflow_helpers import build_species_manifest, get_mem_mb, get_runtime
+from workflow_helpers import build_species_manifest, get_mem_mb, get_runtime, sample_wise_resources
 
 # one pixi environment per group of similar rules (see pixi.toml)
 PIXI_ENVS_USED = {}
@@ -604,8 +604,11 @@ rule sample_wise_features:
     output:
         output                  = str(FEATURES / '{feature_type}' / '{agg}~{weight}.csv')
     resources:
-        mem_mb                  = get_mem_mb(CFG_RULE_RESOURCES["sample_wise_features"]["mem_mb"], TOTAL_ATTEMPTS),
-        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+        # sized per job from the width / size of the species table and the aggregation (config rule_resources.sample_wise_features)
+        mem_mb                  = lambda wildcards, input, attempt: sample_wise_resources(
+            wildcards.feature_type, wildcards.agg, input.species_wise_features, CFG_RULE_RESOURCES["sample_wise_features"], attempt)[0],
+        runtime                 = lambda wildcards, input, attempt: sample_wise_resources(
+            wildcards.feature_type, wildcards.agg, input.species_wise_features, CFG_RULE_RESOURCES["sample_wise_features"], attempt)[1]
     threads: 1
     retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:

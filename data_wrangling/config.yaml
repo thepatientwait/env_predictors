@@ -96,6 +96,30 @@ data_wrangling:
     kegg_features:
       mem_mb: 100000
     sample_wise_features:
-      mem_mb: 50000
+      # Sized per job (workflow_helpers.sample_wise_resources), not one flat request. Measured on the Feb 2026 runs of 68,580 samples
+      # with tools/resource_history.py: peak memory = base_mb + columns x mb_per_column[feature_type][aggregation]. Columns = header of a
+      # wide species table; eggnog / kegg are long tables, their width is the measured number of output columns. Median and max_abundance
+      # need several times more memory than the means. After a new kind of table (v2 genome_spot has 41x the columns of v1) rerun
+      # `python tools/resource_history.py collect jobs.tsv --since <date>` and `summary jobs.tsv --rule sample_wise_features --by feature_type,agg`
+      # and update measured_columns / mb_per_column from the new peak memory of the successful jobs.
+      base_mb: 1000
+      margin: 1.25
+      extrapolation_margin: 1.5        # used when the table has more than 2x the columns the coefficient was measured on (v2 tables); a retry doubles the request
+      min_mb: 4000
+      max_mb: 900000
+      long_format_types: [eggnog, kegg]
+      measured_columns: {nucleotide: 242, genome_spot: 210, eggnog: 3576, kegg: 6099}
+      mb_per_column:
+        nucleotide:  {arithmetic_mean: 2.1, geometric_mean: 3.8, harmonic_mean: 3.4, median: 19.5, presence_absence: 3.4, max_abundance: 37.7}
+        genome_spot: {arithmetic_mean: 4.4, geometric_mean: 2.9, harmonic_mean: 4.4, median: 24.4, presence_absence: 4.4, max_abundance: 50.2}
+        eggnog:      {arithmetic_mean: 11.0, geometric_mean: 11.1, harmonic_mean: 11.1, median: 21.3, presence_absence: 1.6, max_abundance: 26.5}
+        kegg:        {arithmetic_mean: 8.1, geometric_mean: 8.7, harmonic_mean: 8.1, median: 18.3, presence_absence: 8.0, max_abundance: 18.3}
+      minutes:
+        fixed: {eggnog: 75, kegg: 170}   # measured maximum wall time (minutes) of the long tables
+        base: 5                          # wide tables: base + per_gb x file size (v1: 5 min for a 1 GB table; reading dominates)
+        per_gb: 6
+      runtime_margin: 1.5
+      min_minutes: 30
+      max_minutes: 2880                  # aqua allows at most 48 h
     taxonomic_features:
       mem_mb: 50000

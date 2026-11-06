@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 
@@ -86,3 +87,41 @@ def build_species_manifest(manifest_path, genome_pattern, cds_pattern, protein_p
     meta = {"key": key, "n_genomes": len(accs), "batch_ids": sorted(frame["batch_id"].unique().to_list(), key=int)}
     meta_path.write_text(json.dumps(meta))
     return meta
+
+
+def table_columns(path):
+    """Number of columns of a CSV file (its header line); 0 when the file does not exist yet."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.readline().count(",") + 1
+    except OSError:
+        return 0
+
+
+def sample_wise_resources(feature_type, agg, species_table, cfg, attempt=1):
+    """``(mem_mb, minutes)`` for one ``sample_wise_features`` job, from the size of its input instead of one flat request.
+
+    Memory = ``base_mb`` + columns x ``mb_per_column[feature_type][agg]`` times ``margin`` (``extrapolation_margin`` instead when the table has more than
+    twice the columns the coefficient was measured on), doubled per retry. ``columns`` is the header of a wide species table (nucleotide, genome_spot)
+    or the measured number of output columns for the long annotation tables (eggnog, kegg: their width is the number of common features, not a header).
+    Runtime = the measured maximum of the long tables, else ``base`` + ``per_gb`` x file size in GB, times ``runtime_margin``, times the attempt.
+    The numbers come from ``tools/resource_history.py`` on earlier runs (``config.yaml: rule_resources.sample_wise_features``).
+    """
+    long_types = set(cfg["long_format_types"])
+    measured = cfg["measured_columns"][feature_type]
+    columns = measured if feature_type in long_types else (table_columns(species_table) - 1) or measured
+    per_column = cfg["mb_per_column"][feature_type][agg]
+    margin = cfg["extrapolation_margin"] if columns > 2 * measured else cfg["margin"]
+    mem = (cfg["base_mb"] + columns * per_column) * margin
+    mem = int(min(max(mem, cfg["min_mb"]), cfg["max_mb"])) * 2 ** (attempt - 1)
+    minutes_cfg = cfg["minutes"]
+    if feature_type in minutes_cfg["fixed"]:
+        minutes = minutes_cfg["fixed"][feature_type]
+    else:
+        try:
+            gigabytes = os.path.getsize(species_table) / 1e9
+        except OSError:
+            gigabytes = 0.0
+        minutes = minutes_cfg["base"] + minutes_cfg["per_gb"] * gigabytes
+    minutes = int(min(max(minutes * cfg["runtime_margin"], cfg["min_minutes"]), cfg["max_minutes"] / attempt)) * attempt
+    return mem, minutes
