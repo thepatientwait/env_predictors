@@ -56,7 +56,7 @@ data_wrangling:
   # v2 = outputs/features/species_v2/*.csv from the batch workflow (new k-mers). Switching to v2
   # changes the feature columns, so the sample-wise tables and models must be rerun afterwards.
   species_features:
-    use_version: v1
+    use_version: v2
 
   runtime:
     species_subworkflow:
