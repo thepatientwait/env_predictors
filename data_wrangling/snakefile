@@ -263,7 +263,8 @@ if _pins is None:
     _ranks = TAXONOMIC_LEVELS
 else:
     AGGREGATED_FEATURES = [str(FEATURES / ft / f"{sub}.csv") for ft, sub in _pins.items() if ft in AGG_FEATURE_TYPES]
-    _ranks = [_pins["rank_relabund"]] if "rank_relabund" in _pins else []
+    _pinned_ranks = _pins.get("rank_relabund", [])          # one rank, or a list of ranks (paths.shared.yaml: test_subset.feature_sets)
+    _ranks = list(_pinned_ranks) if isinstance(_pinned_ranks, (list, tuple)) else [_pinned_ranks]
 
 # For non-aggregated features
 NON_AGGREGATED_FEATURES = expand(SAMPLE_RANK_RELABUND, rank=_ranks)
