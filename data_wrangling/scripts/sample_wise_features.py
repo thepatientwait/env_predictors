@@ -13,6 +13,7 @@ from tqdm               import tqdm
 # logging
 # -------
 from log_config import configure_logger
+from species_tables import scan_species_wise_features
 
 logger_name = os.path.splitext(os.path.basename(__file__))[0]
 logger = configure_logger(logger_name)
@@ -423,7 +424,7 @@ def main():
     # read in data
     relabund = pl.scan_csv(RELABUND)
     tax_acc_map = pl.scan_csv(TAX_ACC_MAP)
-    species_wise_features = pl.scan_csv(SPECIES_WISE_FEATURES)
+    species_wise_features = scan_species_wise_features(SPECIES_WISE_FEATURES, FEATURE_COL)
 
     # Get the single method and weighting strategy for this run
     method = AggregationMethod(AGGREGATION_METHOD[0])
