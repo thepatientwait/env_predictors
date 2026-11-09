@@ -35,7 +35,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from scipy.stats import spearmanr
 
-from common import model_zoo
+from microbiome_ml.train import model_zoo
 from common.conformal import bin_index, binned_quantiles, conformal_quantile, quantile_bin_edges
 from log_config import configure_logger
 

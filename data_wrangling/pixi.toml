@@ -31,6 +31,13 @@ numpy = "*"
 pandas = "*"
 scikit-learn = "*"
 tqdm = "*"
+pyyaml = "*"
+scipy = "*"
+# microbiome_ml (../../microbiome-ml, sibling checkout). Editable while developing; for a real run pin a commit:
+#   microbiome_ml = { git = "https://github.com/thepatientwait/microbiome-ml", rev = "<commit>" }
+# and do not edit the module while jobs are queued.
+[feature.tabular.pypi-dependencies]
+microbiome_ml = { path = "../../microbiome-ml", editable = true }
 
 # ecoregion assignment (downloads a shapefile)
 [feature.geo.dependencies]

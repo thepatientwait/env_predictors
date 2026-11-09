@@ -3,7 +3,7 @@
 import polars                       as pl
 import numpy                        as np
 
-from sklearn.model_selection    import train_test_split
+from microbiome_ml.wrangle.splits import SplitManager
 
 try:
     from snakemake.script       import snakemake
@@ -63,66 +63,23 @@ def group_stratified_train_test_split(
     target:     str,
     groups:     str,
     test_size:  float = 0.2,
-    seed:       int = None
+    seed:       int = None,
+    n_bins:     int = 10
     ) ->        pl.DataFrame:
-    '''Splits the data into training and testing sets.'''
+    '''Splits the data into training and testing sets: whole groups (bioprojects) on one side, every bin of the label keeping about
+    `test_size` of its samples in test (microbiome_ml.wrangle.splits). Samples without a group value are their own groups.'''
 
     df          = (
         labels
         .drop_nulls(subset=[target])
         .join(metadata.select(['acc', groups]), on='acc', how='left', coalesce=True)
-        .sample(fraction=1, shuffle=True, seed=seed)
+        .rename({'acc': 'sample'})
         )
 
-    group_list  = df[groups].unique(maintain_order=True).to_numpy()
+    split       = SplitManager(target)
+    split.create_holdout(df, grouping=groups, test_size=test_size, n_bins=n_bins, random_state=seed if seed is not None else 42)
 
-    min_val     = df[target].min()
-    max_val     = df[target].max()
-
-    bin_ranges  = np.linspace(min_val, max_val, 11)
-    bins        = (
-        df.with_columns(
-            pl.col(target).cut(bin_ranges[:10], left_closed=True).alias('bin')))
-
-    target_test_bin_counts = bins.group_by('bin').agg((pl.count('bin') * test_size).round(0).alias('count'))
-    target_test_bin_counts = dict(target_test_bin_counts.iter_rows())
-
-    test_groups = []
-    train_groups = []
-
-    for group in group_list:
-        group_df = bins.filter(pl.col(groups) == group)
-
-        group_bin_counts = group_df.group_by('bin').agg(pl.count('bin').alias('count'))
-        group_bin_counts = dict(group_bin_counts.iter_rows())
-    
-        test_group = True
-
-        for bin_ in group_bin_counts:
-            if group_bin_counts[bin_] > target_test_bin_counts[bin_]:
-                test_group = False
-                break
-
-        if test_group:
-            test_groups.append(group)
-            for bin_ in group_bin_counts:
-                target_test_bin_counts[bin_] -= group_bin_counts[bin_]
-        else:
-            train_groups.append(group)
-
-    test_df = (
-        df
-        .filter(pl.col(groups).is_in(test_groups))
-        .select(pl.col('acc'), pl.lit('test').alias(f'{target}_partition')))
-
-    train_df = (
-        df
-        .filter(pl.col(groups).is_in(train_groups))
-        .select(pl.col('acc'), pl.lit('train').alias(f'{target}_partition'))
-)
-    full_df = pl.concat([test_df, train_df])
-
-    return full_df
+    return split.holdout.select(pl.col('sample').alias('acc'), pl.col('split').alias(f'{target}_partition'))
 
 
 def add_label_source(df: pl.DataFrame, mapping: dict) -> pl.DataFrame:

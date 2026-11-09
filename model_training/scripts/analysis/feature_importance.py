@@ -21,7 +21,7 @@ from sklearn.base import BaseEstimator
 # logging
 # -------
 from log_config import configure_logger
-import model_zoo
+from microbiome_ml.train import model_zoo
 
 script_name = os.path.splitext(os.path.basename(__file__))[0]
 wildcards   = str(snakemake.wildcards)

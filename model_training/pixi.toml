@@ -27,6 +27,13 @@ boruta_py = "*"
 scikit-learn = "1.7.*"
 numpy = "*"
 polars = "*"
+scipy = "*"
+pyyaml = "*"
+# microbiome_ml (../../microbiome-ml, sibling checkout). Editable while developing; for a real run pin a commit:
+#   microbiome_ml = { git = "https://github.com/thepatientwait/microbiome-ml", rev = "<commit>" }
+# and do not edit the module while jobs are queued.
+[feature.selection.pypi-dependencies]
+microbiome_ml = { path = "../../microbiome-ml", editable = true }
 
 # training, LOGO/LOGI and ensembling (logo.py also imports matplotlib/cmasher)
 [feature.train.dependencies]
@@ -41,6 +48,11 @@ pyyaml = "*"
 tqdm = "*"
 matplotlib = "*"
 cmasher = "*"
+# microbiome_ml (../../microbiome-ml, sibling checkout). Editable while developing; for a real run pin a commit:
+#   microbiome_ml = { git = "https://github.com/thepatientwait/microbiome-ml", rev = "<commit>" }
+# and do not edit the module while jobs are queued.
+[feature.train.pypi-dependencies]
+microbiome_ml = { path = "../../microbiome-ml", editable = true }
 
 # diagnostic figures, PCA, importances
 [feature.plots.dependencies]
@@ -55,6 +67,11 @@ polars = "*"
 numpy = "*"
 pyyaml = "*"
 tqdm = "*"
+# microbiome_ml (../../microbiome-ml, sibling checkout). Editable while developing; for a real run pin a commit:
+#   microbiome_ml = { git = "https://github.com/thepatientwait/microbiome-ml", rev = "<commit>" }
+# and do not edit the module while jobs are queued.
+[feature.plots.pypi-dependencies]
+microbiome_ml = { path = "../../microbiome-ml", editable = true }
 
 # species-level temperature models (reads the labels spreadsheet with xlsx2csv)
 [feature.ogt.dependencies]

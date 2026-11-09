@@ -53,7 +53,7 @@ gb:
     - 0.8
     # - 0.9
     # - 1.0
-# linear models and the MLP run behind median imputation + standardisation (scripts/training/model_zoo.py); the names below are the
+# linear models and the MLP run behind median imputation + standardisation (microbiome_ml.train.model_zoo); the names below are the
 # natural ones (the zoo addresses them as model__<name> in the pipeline). A best value at the edge of a grid means the grid should be widened.
 ridge:
   alpha:                    # L2 penalty strength on standardised features; wide log grid (thousands of correlated features)

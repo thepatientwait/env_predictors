@@ -20,7 +20,7 @@ import polars as pl
 from sklearn.base import clone
 from sklearn.model_selection import GroupKFold
 
-from common import model_zoo
+from microbiome_ml.train import model_zoo
 from common.harness import metrics_table, paired_table
 from log_config import configure_logger
 

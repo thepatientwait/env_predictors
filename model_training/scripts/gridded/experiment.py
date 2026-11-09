@@ -17,7 +17,7 @@ import numpy as np
 import polars as pl
 import yaml
 
-import model_zoo
+from microbiome_ml.train import model_zoo
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
