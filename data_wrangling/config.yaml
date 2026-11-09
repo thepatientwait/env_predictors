@@ -102,6 +102,8 @@ data_wrangling:
       # need several times more memory than the means. After a new kind of table (v2 genome_spot has 41x the columns of v1) rerun
       # `python tools/resource_history.py collect jobs.tsv --since <date>` and `summary jobs.tsv --rule sample_wise_features --by feature_type,agg`
       # and update measured_columns / mb_per_column from the new peak memory of the successful jobs.
+      # 2026-11-06/07: the recomputed eggnog / kegg tables (join fix: about twice the relative abundance linked) needed 2.6x / 2.9x the memory and 2.2x / 2.5x the time
+      # of the February runs; the coefficients below are the February ones scaled by that. nucleotide / genome_spot (v2) are still unmeasured (see MEMORY).
       base_mb: 1000
       margin: 1.25
       extrapolation_margin: 1.5        # used when the table has more than 2x the columns the coefficient was measured on (v2 tables); a retry doubles the request
@@ -112,10 +114,10 @@ data_wrangling:
       mb_per_column:
         nucleotide:  {arithmetic_mean: 2.1, geometric_mean: 3.8, harmonic_mean: 3.4, median: 19.5, presence_absence: 3.4, max_abundance: 37.7}
         genome_spot: {arithmetic_mean: 4.4, geometric_mean: 2.9, harmonic_mean: 4.4, median: 24.4, presence_absence: 4.4, max_abundance: 50.2}
-        eggnog:      {arithmetic_mean: 11.0, geometric_mean: 11.1, harmonic_mean: 11.1, median: 21.3, presence_absence: 1.6, max_abundance: 26.5}
-        kegg:        {arithmetic_mean: 8.1, geometric_mean: 8.7, harmonic_mean: 8.1, median: 18.3, presence_absence: 8.0, max_abundance: 18.3}
+        eggnog:      {arithmetic_mean: 28.6, geometric_mean: 28.9, harmonic_mean: 28.9, median: 55.4, presence_absence: 4.2, max_abundance: 68.9}
+        kegg:        {arithmetic_mean: 23.5, geometric_mean: 25.2, harmonic_mean: 23.5, median: 53.1, presence_absence: 23.2, max_abundance: 53.1}
       minutes:
-        fixed: {eggnog: 75, kegg: 170}   # measured maximum wall time (minutes) of the long tables
+        fixed: {eggnog: 160, kegg: 430}  # measured wall time (minutes) of the successful jobs on the recomputed tables (Feb 2026: 72 and 170)
         base: 5                          # wide tables: base + per_gb x file size (v1: 5 min for a 1 GB table; reading dominates)
         per_gb: 6
       runtime_margin: 1.5

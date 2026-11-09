@@ -36,13 +36,17 @@ class TestSampleWiseResources(unittest.TestCase):
             self.assertLess(med, mx)
 
     def test_reproduces_the_measured_peaks_within_the_margin(self):
-        # measured on the Feb 2026 runs: eggnog mean ~39.8 GB, median 75 GB, kegg max_abundance 110 GB, nucleotide max_abundance 9.9 GB (all at the measured width)
+        # measured on the recomputed tables (2026-11-07, 71,435 samples, join fixed): eggnog geometric_mean peak 99.9 GB, kegg geometric_mean 146.2 GB
         with tempfile.TemporaryDirectory() as tmp:
-            for ft, agg, used_gb, cols in (("eggnog", "arithmetic_mean", 39.8, 0), ("eggnog", "median", 75.3, 0), ("kegg", "max_abundance", 109.9, 0),
-                                           ("nucleotide", "max_abundance", 9.9, 242), ("genome_spot", "max_abundance", 11.3, 210)):
-                mem_gb = wh.sample_wise_resources(ft, agg, table(tmp, cols) if cols else "/no/file.csv", CFG)[0] / 1024
+            for ft, agg, used_gb in (("eggnog", "geometric_mean", 99.9), ("kegg", "geometric_mean", 146.2)):
+                mem_gb = wh.sample_wise_resources(ft, agg, "/no/file.csv", CFG)[0] / 1024
                 self.assertGreaterEqual(mem_gb, used_gb, f"{ft} {agg}: request {mem_gb:.0f} GB is below the measured peak {used_gb} GB")
                 self.assertLess(mem_gb, 1.6 * used_gb, f"{ft} {agg}: request {mem_gb:.0f} GB is much more than the measured {used_gb} GB")
+            # the February peaks (nucleotide / genome_spot v1 tables, the other eggnog / kegg aggregations): the request must not be below them
+            for ft, agg, used_gb, cols in (("eggnog", "median", 75.3, 0), ("kegg", "max_abundance", 109.9, 0), ("nucleotide", "max_abundance", 9.9, 242),
+                                           ("genome_spot", "max_abundance", 11.3, 210)):
+                mem_gb = wh.sample_wise_resources(ft, agg, table(tmp, cols) if cols else "/no/file.csv", CFG)[0] / 1024
+                self.assertGreaterEqual(mem_gb, used_gb, f"{ft} {agg}: request {mem_gb:.0f} GB is below the measured peak {used_gb} GB")
 
     def test_wide_table_scales_with_columns_and_uses_the_extrapolation_margin(self):
         with tempfile.TemporaryDirectory() as tmp:
