@@ -5,6 +5,59 @@ branch `refactor/env-predictors-integration` (upstream `thepatientwait/microbiom
 
 Status lines below are claims from code reading on 2026-11-09, not run results. Verify against logs before acting on them.
 
+## 0. Status at the end of the first working session (2026-11-09)
+
+Module branch `refactor/env-predictors-integration` (13 commits on top of `682276c`, 420 tests passing; pytest was run from a cached copy because
+the sandbox has none installed). This branch `refactor/microbiome-ml` holds the integration (2 commits). Nothing is pushed, no PR is open.
+
+| work package | state | evidence |
+| --- | --- | --- |
+| M0 logging opt-in, `tee_log`, extras | done | tests; `python -m microbiome_ml.cli --log-file` keeps attempt-1-truncates / retries-append |
+| M1 lazy species tables, column chunking | done | real v2 `genome_spot` (306,260 x 8,610): module = pipeline output on 60 samples x 8,610 columns, max relative diff 1e-14 |
+| M2 accession -> taxonomy key, 1:1 check | done | GlobDB map is 1:1; the scan raises otherwise (or averages with `duplicate_taxa="mean"`) |
+| M3 aggregation parity/fixes | done | `tests/parity/aggregation_parity.py`: means/median equal to 1e-14; max/min equal where the extreme is unique (ties averaged now); presence/absence, top-k, rare-feature filter fixed; numpy-reference tests |
+| M4 model zoo | done | behaviour identical to the retired copies (rf, gb, ridge, en, mlp); 4 copies deleted |
+| M5 OOF predictions, metrics, K-fold option | done | `CrossValidator.add_oof_predictions`, `oof_predictions.csv`, `fit` step (shuffled K-fold grid search + OOF + test) |
+| M6 LOGO | done (LOGO), **LOGI not ported** | `leave_one_group_out`, `logo_for_dataset`, `logo` step; the `logo` rule still runs the local script (it also writes the LOGI files) |
+| M7 feature selection | done | prevalence + Boruta (also run in the real `selection` env), per-feature-set subsets in CV and the trainer; real `phylum~oxy` run |
+| M8 steps + CLI | done | `rank-features` ran on all 72,046 samples (4 min 15 s, 6.6 GB) and equals the pipeline's table cell for cell (16.6 M cells) |
+| M9 polars deprecations, CI on 3.12 | **not done** | `Series.cut` deprecation remains; CI matrix and the module `pixi.toml` Python pin (`<3.12`) unchanged (needs a re-lock) |
+| M10 bin-aware splits, `n_bins=10` | done | holdout worst-bin gap 0.164/0.103/0.133 -> 0.010/0.028/0.073 (pH/temp/oxy); CV folds fixed too (largest fold 0.54 -> 0.22 for pH) |
+| M11 distance-to-train reporting, bootstrap CIs | **not done** | |
+| M12 long-format eggNOG/KEGG annotation aggregation | **not done** | `sample_wise_features` still runs locally for those two feature types (needs the long-table path) |
+
+Integration done on this branch: the four `model_zoo.py` copies removed; rules `taxonomic_features`, `feature_selection`, `cv_grid_search`,
+`ensemble_cv_grid_search` call the CLI; `split_data.py` uses the module splitter; pixi features declare the module. A dry run with
+`--config test_subset=true` plans exactly the same 908 `model_training` jobs per rule as the original commit, and the rendered commands were checked.
+**Not run for real**: no snakemake job was executed from this branch.
+
+Findings worth knowing:
+
+* The module had two real bugs, both fixed with regression tests: rank features took the rows of *all descendant taxa* (max error 0.93 on a real
+  profile; the filled-profile check had the same flaw), and the rare-feature filter kept the opposite of what it documented and re-evaluated the whole
+  plan once per column.
+* Your local `min_abundance` aggregation is arbitrary for most samples: in a 4,858-sample slice 4,129 samples tie for the lowest abundance (and 406 for
+  the highest) and `first()` picks by row order. The module averages ties. Also `presence_absence~*` (12 sample-wise jobs) wrote only `richness` and
+  `total_abundance`, identical for every feature type, and `median~abundance|sqrt_abundance` are silently the weighted mean (3 jobs each duplicate
+  `arithmetic_mean`): consider dropping these combinations from the full run (`config.yaml: constants`).
+* sklearn 1.7 with polars 2.0 does not record `feature_names_in_` when fitting on a polars frame (same for the old pickles; `predict_unlabelled.py`
+  guards with `hasattr`).
+* `gs_parity` style checks should not read the 14 GB `genome_spot` CSV with all columns (polars needs ~28 GB); stream rows or select columns.
+
+What you need to do before the first run from this branch (network needed):
+
+1. In each workflow `pixi install --all` (the `microbiome_ml` path dependency is new; re-lock and commit `pixi.lock`). Python 3.12 is fine for the
+   package (`requires-python >= 3.9`); only the module's own `pixi.toml` pins `<3.12`.
+2. Commit your uncommitted `data_wrangling` work on `main` (species_parquet, v2 switch, docs/context edits), then rebase this branch onto it
+   (`docs/running.md` and `data_wrangling/snakefile` will conflict trivially).
+3. Run `test_subset` through `data_wrangling` (only `taxonomic_features` and `split_data` differ), then `model_training` (`feature_selection`,
+   `cv_grid_search`); the retrain regenerates all partitions.
+4. Review/PR the module branch. The suggested PR split is: (a) logging + extras + lazy xgboost, (b) splits, (c) profiles/rank fixes, (d)
+   aggregation + lazy species tables, (e) zoo + validation + selection, (f) steps/CLI.
+
+Still open: LOGI port, M9, M11, M12, `kegg.py` completeness as an aggregation method, `sample_wise_features` via `aggregate`, replacing the
+`visualisation*` / `pca_plot` scripts, and moving downstream analyses (phase 5).
+
 ## 1. Decisions already made (user, 2026-11-09)
 
 - The module becomes the single implementation of dataset building, labels, splits, feature aggregation, training, LOGO and importances.
@@ -144,7 +197,7 @@ Each is a small commit with tests; none depends on the cluster. Order is by what
 |---|---|---|---|
 | M0 | Make `setup_logging()` opt-in (not on import); relax the Python pin; add `tee_log(logfile)` | Double logging under Snakemake; 3.12 envs | all |
 | M1 | Scalable species input: scan Parquet/CSV lazily into `SpeciesFeatureSet`; aggregate without `collect()`; column-chunked aggregation | Today `add_species_features` reads the whole table into numpy. The v2 tables (306,260 genomes, up to 8,610 columns) are what OOM-killed genome_spot. | aggregation |
-| M2 | Key the species table by taxonomy: accept a genome-accession to taxonomy map, rename the key, and **assert the map is 1:1** (error or explicit option if a species has several rows) | The module joins profiles to species features on `taxonomy`; the local table is keyed by genome accession. GlobDB is 1:1 today, so numbers do not change | aggregation |
+| M2 | (done) Key the species table by taxonomy: accept a genome-accession to taxonomy map, rename the key, and **assert the map is 1:1** (error or explicit option if a species has several rows) | The module joins profiles to species features on `taxonomy`; the local table is keyed by genome accession. GlobDB is 1:1 today, so numbers do not change | aggregation |
 | M3 | Aggregation parity and fixes: `presence_absence` (module vs local richness/total), `top_k_abundant`, weighted median, pseudocount parameter, uncommon-feature filter as a prevalence fraction (local: 5 % of genomes; module: null-count cutoff 10) | Case by case; keep the better of the two | aggregation |
 | M4 | Model zoo: ridge, en, mlp, pipelines, normalised importances, sample weights | Training and downstream pickles | training |
 | M5 | CV options: K-fold grid search + `cross_val_predict` OOF strategy alongside the predefined-folds strategy; OOF predictions (`acc,real,pred`), full metric set, best params as YAML | Keeps current workflow settings; downstream (conformal, hexbin, ensembles) needs the files | training |
