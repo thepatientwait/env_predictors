@@ -42,7 +42,8 @@ so **`pixi install --all` (needs network) and a re-lock are required once** in e
 | `split_data` (data_wrangling) | `scripts/split_data.py`: `group_stratified_train_test_split` now uses `SplitManager` (bin-aware, group-aware, `n_bins=10`) | the local splitter |
 | `feature_selection` (model_training) | `scripts/training/feature_selection.py` -> `steps.select_features_table` (prevalence + Boruta on the **train** rows) | the old Boruta script |
 | `cv_grid_search`, `ensemble_cv_grid_search` | `scripts/training/cv_grid_search.py` -> `steps.fit_table_model` (grids from `config`, as before) | the old script (+ unused `final_test.py`) |
-| `logo`, `feature_importance`, `gridded_experiment`, 3 downstream scripts | unchanged scripts that import `microbiome_ml.train.model_zoo` | four copies of `model_zoo.py` |
+| `logo` (model_training) | `scripts/training/logo.py` -> `steps.logo_table` + `steps.logi_table` (same 8 outputs) | the 600-line LOGO/LOGI script |
+| `feature_importance`, `gridded_experiment`, 3 downstream scripts | unchanged scripts that import `microbiome_ml.train.model_zoo` | four copies of `model_zoo.py` |
 
 The rules themselves are unchanged. The same steps are also available as `python -m microbiome_ml.cli <step>` for use by hand (notebooks, `mqsub` one-liners).
 

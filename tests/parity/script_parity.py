@@ -176,6 +176,94 @@ def parity_select():
     return ok
 
 
+def parity_logo():
+    """Old logo.py vs the thin script. LOGO is deterministic and must agree exactly; LOGI uses the same holdout rows (pinned to what the old
+    script chose) so the cross-validation inside each group must agree too."""
+    tmp = Path(tempfile.mkdtemp(prefix="parity_logo_"))
+    rng = np.random.default_rng(1)
+    n, p = 420, 6
+    X = rng.normal(size=(n, p))
+    acc = [f"S{i}" for i in range(n)]
+    eco = [f"eco{i // 70}" for i in range(n)]            # 6 ecoregions of 70 samples
+    bp = [f"bp{i // 7}" for i in range(n)]               # 10 bioprojects per ecoregion
+    y = rng.permutation(np.linspace(0, 10, n)) * 0 + (2 * X[:, 0] - X[:, 1] + np.linspace(0, 8, n)[rng.permutation(n)])
+    pl.DataFrame({**{f"f{i}": X[:, i] for i in range(p)}, "target": y, "acc": acc}).write_csv(tmp / "train.csv")
+    pl.DataFrame({"acc": acc, "ecoregion": eco, "bioproject": bp, "label~oxy": y}).write_csv(tmp / "meta.csv")
+    (tmp / "best.yaml").write_text(yaml.safe_dump({"model__alpha": 1.0}))
+
+    mt = tmp / "model_training" / "scripts" / "training"
+    dw = tmp / "data_wrangling" / "scripts"
+    mt.mkdir(parents=True)
+    dw.mkdir(parents=True)
+    old = git_show("model_training/scripts/training/logo.py", mt / "logo.py")
+    git_show("model_training/scripts/training/model_zoo.py", mt / "model_zoo.py")
+    git_show("data_wrangling/scripts/split_data.py", dw / "split_data.py")
+    (dw / "log_config.py").write_text("import logging\ndef configure_logger(name=None):\n    return logging.getLogger(name or 'x')\n")
+    new = REPO / "model_training/scripts/training/logo.py"
+
+    def sm(tag):
+        out = tmp / tag
+        out.mkdir(exist_ok=True)
+        names = ["predictions", "metrics", "importances", "logi_predictions", "logi_metrics", "logi_importances", "logi_holdout_predictions", "logi_holdout_metrics"]
+        return types.SimpleNamespace(
+            input=Named(best_params=str(tmp / "best.yaml"), data=str(tmp / "train.csv"), test_data=str(tmp / "train.csv")),
+            output=Named({k: str(out / f"{k}.csv") for k in names}),
+            params=Named(metadata=str(tmp / "meta.csv"), group_factor="ecoregion", mpl_style="default"),
+            wildcards=Named(feature_type="tax", sub_type="genus", target="oxy", model="ridge", group_factor="ecoregion"),
+            threads=1, config={}, resources=Named(),
+        )
+
+    a, b = sm("old"), sm("new")
+    sys.path.insert(0, str(dw))
+    run_script(old, a, [mt, dw])
+    old_hold = pl.read_csv(a.output["logi_holdout_predictions"])
+    hold_by_group = {g: set(old_hold.filter(pl.col("group") == g)["acc"]) for g in old_hold["group"].unique()}
+    old_method = {g: m for g, m in old_hold.group_by("group").agg(pl.col("split_method").first()).iter_rows()}
+    ok = True
+
+    # LOGO through the thin script
+    run_script(new, b)
+    lo_a, lo_b = pl.read_csv(a.output["predictions"]).sort("acc"), pl.read_csv(b.output["predictions"]).sort("acc")
+    logo_pred = lo_a.columns == lo_b.columns and np.allclose(lo_a["pred"].to_numpy(), lo_b["pred"].to_numpy(), atol=1e-10) and lo_a["group"].to_list() == lo_b["group"].to_list()
+    ma, mb = pl.read_csv(a.output["metrics"]), pl.read_csv(b.output["metrics"])
+    logo_metrics = ma.columns == mb.columns and all(np.isclose(ma[c][0], mb[c][0], rtol=1e-9) for c in ("mse", "r2", "q2", "pcc", "pval")) and ma["n_samples"][0] == mb["n_samples"][0] and ma["feature"][0] == mb["feature"][0]
+    ia, ib = pl.read_csv(a.output["importances"]), pl.read_csv(b.output["importances"])
+    logo_imp = ia.columns == ib.columns and ia.sort("feature")["importance"].to_numpy().round(10).tolist() == ib.sort("feature")["importance"].to_numpy().round(10).tolist()
+    print(f"LOGO: predictions equal {logo_pred}; metrics equal {logo_metrics}; importances equal {logo_imp}")
+    ok &= logo_pred and logo_metrics and logo_imp
+
+    # LOGI with the old script's holdout rows pinned
+    from microbiome_ml import steps
+
+    def pinned(y, sub, test_size=0.2, seed=42, samples=None, **kw):
+        g = next(k for k, v in hold_by_group.items() if v & set(samples))
+        is_test = np.array([s in hold_by_group[g] for s in samples])
+        return np.where(~is_test)[0], np.where(is_test)[0], old_method[g], is_test.mean()
+
+    out = tmp / "pinned"
+    out.mkdir()
+    f = {k: out / f"{k}.csv" for k in ["p", "m", "i", "hp", "hm"]}
+    steps.logi_table(tmp / "train.csv", tmp / "meta.csv", "ridge", tmp / "best.yaml", "ecoregion", f["p"], f["m"], f["i"], f["hp"], f["hm"],
+                     feature_label="tax/genus", target_label="oxy", holdout_fn=pinned)
+    la, lb = pl.read_csv(a.output["logi_metrics"]).sort("group"), pl.read_csv(f["m"]).sort("group")
+    ha, hb = pl.read_csv(a.output["logi_holdout_metrics"]).sort("group"), pl.read_csv(f["hm"]).sort("group")
+    cols_ok = la.columns == lb.columns and ha.columns == hb.columns
+    num = ("mse", "r2", "q2", "pcc", "pval")
+    cv_ok = all(np.allclose(la[c].to_numpy(), lb[c].to_numpy(), rtol=1e-9, equal_nan=True) for c in num) and la["n_samples"].to_list() == lb["n_samples"].to_list()
+    ho_ok = all(np.allclose(ha[c].to_numpy(), hb[c].to_numpy(), rtol=1e-9, equal_nan=True) for c in num) and ha["n_samples"].to_list() == hb["n_samples"].to_list()
+    com_ok = ha["comment"].to_list() == hb["comment"].to_list() and la["comment"].to_list() == lb["comment"].to_list()
+    pa, pb = pl.read_csv(a.output["logi_predictions"]).sort("acc"), pl.read_csv(f["p"]).sort("acc")
+    pred_ok = pa.columns == pb.columns and np.allclose(pa["pred"].to_numpy(), pb["pred"].to_numpy(), atol=1e-10)
+    xa, xb = pl.read_csv(a.output["logi_importances"]), pl.read_csv(f["i"])
+    imp_ok = xa.columns == xb.columns and np.isclose(xa["importance"].sum(), xb["importance"].sum())
+    hpa, hpb = pl.read_csv(a.output["logi_holdout_predictions"]).sort("acc"), pl.read_csv(f["hp"]).sort("acc")
+    hp_ok = hpa.columns == hpb.columns and np.allclose(hpa["pred"].to_numpy(), hpb["pred"].to_numpy(), atol=1e-10)
+    print(f"LOGI (same holdout rows): columns {cols_ok}; cv metrics {cv_ok}; holdout metrics {ho_ok}; comments {com_ok}; cv predictions {pred_ok}; holdout predictions {hp_ok}; importances {imp_ok}")
+    ok &= cols_ok and cv_ok and ho_ok and com_ok and pred_ok and hp_ok and imp_ok
+    print("LOGO/LOGI PARITY:", "OK" if ok else "DIFFERENCES")
+    return ok
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "cv"
-    sys.exit(0 if {"cv": parity_cv, "select": parity_select}[which]() else 1)
+    sys.exit(0 if {"cv": parity_cv, "select": parity_select, "logo": parity_logo}[which]() else 1)
