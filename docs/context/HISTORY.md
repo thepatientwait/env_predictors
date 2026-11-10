@@ -2,6 +2,9 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-11-09
+- `sample_wise_features` genome_spot OOM (log `2026-11-09T111419`, 58 / 117 / 233 GB all killed) traced to polars: ~1.9 MB per row to read the 8,610-column CSV (10.7 GB at 5,000 rows, 20 GB at 10,000; threads irrelevant), ~600 GB for 306k rows. New rule `species_parquet` (`scripts/species_batches_to_parquet.py`, `batch_csv_to_parquet` / `union_columns` in `species_tables.py`) writes `species_v2/parquet/<type>/batch_N.parquet`; `scan_species_wise_features` reads a directory as Parquet; `FULL_SPECIES_FEATURE_MAP` v2 points to it; `sample_wise_resources` reads columns / size from a Parquet directory and uses `expected_columns` / `expected_gb` while the table is not built (before it fell back to the 4 GB minimum). Tested: unit tests, conversion of real batches is value-identical to the CSV (3 GB peak), filter step flat ~13 GB, aggregation 27 GB for 10k genomes, dry run plans `species_parquet` -> `sample_wise_features` (58 GB, 187 min). Not yet run for real.
+
 ## 2026-11-06
 - Status audit from the latest snakemake/cluster logs (details in MEMORY.md 'Run status'): species_v2 recompute finished 2026-11-02 (use_version still v1); subset `model_training` finished 2026-10-31 (641/641, rank_relabund + ridge); the last `downstream_analysis` run (2026-10-30) died in `niche_samples` with `ColumnNotFoundError: real_or_pred` (cause open, now the top TODO blocker). Committed the pending mixed_layer / paths / docs changes (16b75bb, 4a46c2f). Added the 'check the latest logs' rule to AGENTS.md.
 - Later 2026-11-06: diagnosed the `niche_samples` failure (snakefile edited during the run; checkpoint placeholder inputs) and added an explicit input check to `niche_samples.py`; a dry run of the current snakefile plans the full chain.
