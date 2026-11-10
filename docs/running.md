@@ -42,6 +42,8 @@ so **`pixi install --all` (needs network) and a re-lock are required once** in e
 | `split_data` (data_wrangling) | `scripts/split_data.py`: `group_stratified_train_test_split` now uses `SplitManager` (bin-aware, group-aware, `n_bins=10`) | the local splitter |
 | `feature_selection` (model_training) | `scripts/training/feature_selection.py` -> `steps.select_features_table` (prevalence + Boruta on the **train** rows) | the old Boruta script |
 | `cv_grid_search`, `ensemble_cv_grid_search` | `scripts/training/cv_grid_search.py` -> `steps.fit_table_model` (grids from `config`, as before) | the old script (+ unused `final_test.py`) |
+| `sample_wise_features` (data_wrangling) | `scripts/sample_wise_features.py` -> `steps.aggregate_features` (wide tables, lazy, 1000 columns at a time) or `steps.aggregate_annotation_features` (eggNOG / KEGG: sparse, never pivoted) | the 480-line aggregation script |
+| `kegg_features` (data_wrangling) | `scripts/kegg.py` -> `steps.kegg_completeness_features` | the 320-line KEGG module / pathway script |
 | `logo` (model_training) | `scripts/training/logo.py` -> `steps.logo_table` + `steps.logi_table` (same 8 outputs) | the 600-line LOGO/LOGI script |
 | `feature_importance`, `gridded_experiment`, 3 downstream scripts | unchanged scripts that import `microbiome_ml.train.model_zoo` | four copies of `model_zoo.py` |
 

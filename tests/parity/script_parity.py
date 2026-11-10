@@ -264,6 +264,90 @@ def parity_logo():
     return ok
 
 
+def parity_swf():
+    """Old vs new sample_wise_features.py (wide Parquet table and long annotation table) and kegg.py on small synthetic inputs."""
+    tmp = Path(tempfile.mkdtemp(prefix="parity_swf_"))
+    rng = np.random.default_rng(0)
+    n_gen, n_feat = 60, 7
+    taxa = [f"d__A;p__P;c__C;o__O;f__F;g__G;s__sp{i}" for i in range(n_gen)]
+    amap = pl.DataFrame({"acc": [f"G{i}" for i in range(n_gen)], "taxonomy": taxa})
+    amap.write_csv(tmp / "map.csv")
+    prof = []
+    for s in range(40):
+        picks = rng.choice(n_gen, size=int(rng.integers(3, 15)), replace=False)
+        rel = rng.random(len(picks)) + 0.02
+        rel = rel / rel.sum()
+        prof += [(f"S{s}", taxa[i], float(r)) for i, r in zip(picks, rel)]
+    pl.DataFrame(prof, schema=["sample", "taxonomy", "relabund"], orient="row").write_csv(tmp / "rel.csv")
+    wide = pl.DataFrame({"acc": amap["acc"]} | {f"f{j}": np.where(rng.random(n_gen) < 0.3, 0.0, rng.gamma(2.0, 2.0, n_gen)) for j in range(n_feat)})
+    wide.write_csv(tmp / "wide.csv")
+    rows = [(f"G{g}", f"K{j}", int(rng.integers(1, 6))) for g in range(n_gen) for j in range(12) if rng.random() < 0.4]
+    pl.DataFrame(rows, schema=["acc", "KEGG", "count"], orient="row").write_csv(tmp / "long.csv")
+    # kegg.py inputs
+    pl.DataFrame({"acc": [f"S{s}" for s in range(40)]}).write_csv(tmp / "samples.csv")
+    (tmp / "tax.tsv").write_text("".join(f"{a}\t{t}\n" for a, t in amap.iter_rows()))
+    (tmp / "mod").write_text("".join(f"md:M{m}\tko:K{j}\n" for m in range(4) for j in rng.choice(12, 4, replace=False)))
+    (tmp / "path").write_text("".join(f"path:map{m}\tko:K{j}\n" for m in range(3) for j in rng.choice(12, 5, replace=False)) + "path:ko1\tko:K1\n")
+
+    dw = tmp / "old_src"
+    dw.mkdir()
+    old_swf = git_show("data_wrangling/scripts/sample_wise_features.py", dw / "sample_wise_features.py")
+    old_kegg = git_show("data_wrangling/scripts/kegg.py", dw / "kegg.py")
+    git_show("data_wrangling/scripts/species_tables.py", dw / "species_tables.py")
+    new_swf = REPO / "data_wrangling/scripts/sample_wise_features.py"
+    new_kegg = REPO / "data_wrangling/scripts/kegg.py"
+
+    def sm_swf(tag, species, method, weight, feature_col):
+        out = tmp / tag
+        out.mkdir(exist_ok=True)
+        return types.SimpleNamespace(
+            input=Named(relabund=str(tmp / "rel.csv"), tax_acc_map=str(tmp / "map.csv"), species_wise_features=str(species)),
+            params=Named(aggregation_method=[method], weighting_strategy=[weight], uncommon_feature_cutoff=0.05, feature_col=feature_col),
+            output=Named(output=str(out / "o.csv")), wildcards=Named(), threads=1, config={}, resources=Named(),
+        )
+
+    ok = True
+    for label, species, fcol, combos in [
+        ("wide", tmp / "wide.csv", None, [("arithmetic_mean", "abundance"), ("geometric_mean", "sqrt_abundance"), ("harmonic_mean", "none"), ("median", "none")]),
+        ("long", tmp / "long.csv", "KEGG", [("arithmetic_mean", "abundance"), ("geometric_mean", "abundance"), ("harmonic_mean", "sqrt_abundance"), ("median", "none")]),
+    ]:
+        for method, weight in combos:
+            a, b = sm_swf("old", species, method, weight, fcol), sm_swf("new", species, method, weight, fcol)
+            run_script(old_swf, a, [dw])
+            run_script(new_swf, b)
+            x, y = pl.read_csv(a.output["output"]).sort("acc"), pl.read_csv(b.output["output"]).sort("acc")
+            same = x["acc"].to_list() == y["acc"].to_list() and sorted(x.columns) == sorted(y.columns)
+            cols = [c for c in x.columns if c != "acc"]
+            d = np.abs(x.select(cols).to_numpy() - y.select(cols).to_numpy()).max() if same else float("nan")
+            good = same and d < 1e-9
+            ok &= good
+            print(f"[{label}] {method:16s} {weight:15s} samples/columns equal {same}; max|diff| {d:.2g}  {'OK' if good else 'DIFF'}")
+
+    def sm_kegg(tag):
+        out = tmp / tag
+        out.mkdir(exist_ok=True)
+        return types.SimpleNamespace(
+            input=Named(filtered_samples=str(tmp / "samples.csv"), relabund=str(tmp / "rel.csv"), globdb_taxonomy=str(tmp / "tax.tsv"),
+                        kegg=str(tmp / "long.csv"), kegg_modules=str(tmp / "mod"), kegg_pathways=str(tmp / "path")),
+            output=Named(module_output=str(out / "m.csv"), pathway_output=str(out / "p.csv")),
+            params=Named(), wildcards=Named(), threads=1, config={}, resources=Named(),
+        )
+
+    a, b = sm_kegg("kold"), sm_kegg("knew")
+    run_script(old_kegg, a, [dw])
+    run_script(new_kegg, b)
+    for key in ("module_output", "pathway_output"):
+        x, y = pl.read_csv(a.output[key]).sort("acc"), pl.read_csv(b.output[key]).sort("acc")
+        same = x["acc"].to_list() == y["acc"].to_list() and sorted(x.columns) == sorted(y.columns)
+        cols = [c for c in x.columns if c != "acc"]
+        d = np.abs(x.select(cols).to_numpy() - y.select(cols).to_numpy()).max() if same else float("nan")
+        good = same and d < 1e-12
+        ok &= good
+        print(f"[kegg] {key:14s} samples {x.height}, features {len(cols)}; equal {same}; max|diff| {d:.2g}  {'OK' if good else 'DIFF'}")
+    print("SWF/KEGG PARITY:", "OK" if ok else "DIFFERENCES")
+    return ok
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "cv"
-    sys.exit(0 if {"cv": parity_cv, "select": parity_select, "logo": parity_logo}[which]() else 1)
+    sys.exit(0 if {"cv": parity_cv, "select": parity_select, "logo": parity_logo, "swf": parity_swf}[which]() else 1)
