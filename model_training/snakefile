@@ -97,8 +97,7 @@ OGT_PREDICT_SETS = [s for s, tables in OGT_SETS.items() if not (set(tables) & AN
 
 # get config
 # ----------
-HYPERPARAMETERS_FILE = resolve_local_path("hyperparameters.yaml", LOCAL_ROOT)
-with open(HYPERPARAMETERS_FILE, "r", encoding="utf-8") as handle:
+with open(resolve_local_path("hyperparameters.yaml", LOCAL_ROOT), "r", encoding="utf-8") as handle:
     HYPERPARAMS = yaml.safe_load(handle)
 
 
@@ -261,12 +260,8 @@ rule feature_selection:
         runtime = lambda wildcards, input, attempt: training_resources("feature_selection", wildcards.feature_type, None, CFG_RULE_RESOURCES["job_resources"], attempt, input.data)[1]
     conda:
         env("selection")
-    shell:
-        # microbiome_ml: prevalence filter + Boruta on the training rows only; writes <features>,target,acc for train and test
-        "python -m microbiome_ml.cli --log-file {params.logfile} --attempt {resources.attempt_no} --log-label {rule} "
-        "select-features --features {input.data} --metadata {params.metadata} "
-        "--label 'label~{wildcards.target}' --partition 'label~{wildcards.target}_partition' "
-        "--out-train {output.train} --out-test {output.test} --threads {threads}"
+    script:
+        'scripts/training/feature_selection.py'
 
 # cross-validation grid search
 # to find the best hyperparameters for each model
@@ -284,7 +279,6 @@ rule cv_grid_search:
         logfile = "logs/cv_grid_search/{feature_type}~{sub_type}~{target}~{model}.log",
         model       = '{model}',
         target      = '{target}',
-        grid_file   = HYPERPARAMETERS_FILE,
     threads: CFG_RULE_RESOURCES["cv_grid_search"]["threads"]
     retries: CFG_RULE_RESOURCES["cv_grid_search"]["retries"]
     resources:
@@ -292,13 +286,8 @@ rule cv_grid_search:
         runtime     = lambda wildcards, attempt: training_resources("cv_grid_search", wildcards.feature_type, wildcards.model, CFG_RULE_RESOURCES["job_resources"], attempt)[1]
     conda:
         env("train")
-    shell:
-        # microbiome_ml: K-fold grid search, out-of-fold predictions, held-out test predictions and metrics
-        "python -m microbiome_ml.cli --log-file {params.logfile} --attempt {resources.attempt_no} --log-label {rule} "
-        "fit --train {input.data} --test {input.test_data} --model {params.model} --params-file {params.grid_file} "
-        "--out-model {output.pickle} --out-params {output.hyperparams} --out-predictions {output.predictions} "
-        "--out-test-predictions {output.validation_results} --out-test-metrics {output.validation_metrics} "
-        "--feature-label '{wildcards.feature_type}/{wildcards.sub_type}' --target-label {params.target} --threads {threads}"
+    script:
+        'scripts/training/cv_grid_search.py'
 
 # group k-folds cross-validation
 # to evaluate the best model on the full dataset, accounting for group factors
@@ -417,7 +406,6 @@ rule ensemble_cv_grid_search:
         predictions = PATHS_ENSEMBLE["grid_search_predictions"]
     params:
         logfile = "logs/ensemble_cv_grid_search/{target}~{model}.log",
-        grid_file = HYPERPARAMETERS_FILE,
     threads: CFG_RULE_RESOURCES["ensemble_cv_grid_search"]["threads"]
     retries: CFG_RULE_RESOURCES["ensemble_cv_grid_search"]["retries"]
     resources:
@@ -425,12 +413,8 @@ rule ensemble_cv_grid_search:
         runtime     = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
     conda:
         env("train")
-    shell:
-        # microbiome_ml: the same step without a held-out table
-        "python -m microbiome_ml.cli --log-file {params.logfile} --attempt {resources.attempt_no} --log-label {rule} "
-        "fit --train {input.data} --model {wildcards.model} --params-file {params.grid_file} "
-        "--out-model {output.pickle} --out-params {output.hyperparams} --out-predictions {output.predictions} "
-        "--target-label {wildcards.target} --threads {threads}"
+    script:
+        'scripts/training/cv_grid_search.py'
 
 # analysis
 # --------

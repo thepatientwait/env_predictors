@@ -660,10 +660,8 @@ rule taxonomic_features:
     retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
     conda:
         env("tabular")
-    shell:
-        # microbiome_ml: relative abundance of the taxa at one rank, streamed in chunks of samples
-        "python -m microbiome_ml.cli --log-file {params.logfile} --attempt {resources.attempt_no} --log-label {rule} "
-        "rank-features --profiles {input.relabund} --rank {wildcards.rank} --out {output.output} --id-column acc"
+    script:
+        "scripts/taxonomic_features.py"
 
 # combine metadata and split into train/test
 # -----------------------------------------
