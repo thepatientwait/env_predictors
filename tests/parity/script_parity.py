@@ -264,6 +264,100 @@ def parity_logo():
     return ok
 
 
+def parity_figs():
+    """Old vs new visualisation scripts (visualisation, _logo, _logi, pca_plot, feature_importance) on the same inputs: images pixel-identical,
+    importance table equal."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.image as mpimg
+    import pickle
+
+    from sklearn.ensemble import RandomForestRegressor
+
+    tmp = Path(tempfile.mkdtemp(prefix="parity_figs_"))
+    rng = np.random.default_rng(0)
+    n, p = 500, 8
+    acc = [f"S{i}" for i in range(n)]
+    X = rng.normal(size=(n, p))
+    y = 3 * X[:, 0] - X[:, 1] + rng.normal(0, 1, n) + 15
+    pred = 0.8 * y + rng.normal(3, 1.5, n)
+    eco = np.array([f"eco{g}" for g in rng.integers(0, 7, n)])
+    pl.DataFrame({"acc": acc, "real": y, "pred": pred}).write_csv(tmp / "cv.csv")
+    pl.DataFrame({"acc": acc[:120], "real": y[:120], "pred": pred[:120] + rng.normal(0, 1, 120)}).write_csv(tmp / "test.csv")
+    pl.DataFrame({"acc": acc, "group": eco, "real": y, "pred": pred}).write_csv(tmp / "logo.csv")
+    pl.DataFrame({"acc": acc, "group": eco, "real": y, "pred": pred}).write_csv(tmp / "logi_cv.csv")
+    pl.DataFrame({"acc": acc[:200], "group": eco[:200], "real": y[:200], "pred": pred[:200] + 0.5, "split_method": ["bioproject_grouped"] * 200}).write_csv(tmp / "logi_ho.csv")
+    feats = {f"d__Bacteria;p__Phylum{i}": X[:, i] for i in range(p)}
+    pl.DataFrame({**{k: v[:380] for k, v in feats.items()}, "target": y[:380], "acc": acc[:380]}).write_csv(tmp / "train.csv")
+    pl.DataFrame({**{k: v[380:] for k, v in feats.items()}, "target": y[380:], "acc": acc[380:]}).write_csv(tmp / "test_sel.csv")
+    meta = pl.DataFrame({"acc": acc, "domain": rng.choice(["marine", "terrestrial"], n), "ecoregion": eco, "bioproject": [f"bp{i // 9}" for i in range(n)]})
+    meta.write_csv(tmp / "meta.csv")
+    model = RandomForestRegressor(30, random_state=0).fit(pl.read_csv(tmp / "train.csv").drop("target", "acc").to_numpy(), y[:380])
+    pickle.dump(model, open(tmp / "model.pkl", "wb"))
+
+    old_dir = tmp / "old"
+    old_dir.mkdir()
+    for f in ("visualisation_functions.py", "visualisation.py", "visualisation_logo.py", "visualisation_logi.py", "pca_plot.py", "feature_importance.py"):
+        git_show(f"model_training/scripts/analysis/{f}", old_dir / f)
+    git_show("model_training/scripts/training/model_zoo.py", old_dir / "model_zoo.py")
+    AN = REPO / "model_training/scripts/analysis"
+    pca_cfg = dict(n_components=2, scale=True, top_n_groups=4, legend_max_levels=12, other_color="lightgrey", clip_percentile=0.5)
+
+    cases = {
+        "visualisation": dict(
+            input=Named(data=str(tmp / "cv.csv"), validation=str(tmp / "test.csv"), metadata=str(tmp / "meta.csv"), mpl_style="default"),
+            params=Named(c_factor="domain", mpl_style="default"), wildcards=Named(model="rf", feature_type="tax", sub_type="genus", target="temp", style="duo_tone")),
+        "visualisation_logo": dict(
+            input=Named(data=str(tmp / "logo.csv"), metadata=str(tmp / "meta.csv")), params=Named(c_factor="ecoregion", style="default"),
+            wildcards=Named(model="rf", feature_type="tax", sub_type="genus", target="temp", group_factor="ecoregion")),
+        "visualisation_logi": dict(
+            input=Named(cv_data=str(tmp / "logi_cv.csv"), holdout_data=str(tmp / "logi_ho.csv"), metadata=str(tmp / "meta.csv")), params=Named(c_factor="ecoregion", mpl_style="default"),
+            wildcards=Named(model="rf", feature_type="tax", sub_type="genus", target="temp", group_factor="ecoregion")),
+        "pca_plot": dict(
+            input=Named(train=str(tmp / "train.csv"), test=str(tmp / "test_sel.csv"), metadata=str(tmp / "meta.csv")),
+            params=Named(group_factors=["domain", "ecoregion", "bioproject"], pca_cfg=pca_cfg, mpl_style="default"),
+            wildcards=Named(feature_type="rank_relabund", sub_type="genus", target="temp")),
+        "feature_importance": dict(
+            input=Named(data=str(tmp / "train.csv"), model=str(tmp / "model.pkl")), params=Named(mpl_style="default"),
+            wildcards=Named(model="rf", feature_type="rank_relabund", sub_type="genus", target="temp")),
+    }
+    ok = True
+    for name, c in cases.items():
+        outs = {}
+        for tag, path in (("old", old_dir / f"{name}.py"), ("new", AN / f"{name}.py")):
+            d = tmp / tag / name
+            d.mkdir(parents=True, exist_ok=True)
+            if name == "visualisation_logi":
+                output = Named(image=str(d / "images"))
+            elif name == "feature_importance":
+                output = Named(image=str(d / "i.png"), csv=str(d / "i.csv"))
+            else:
+                output = Named(image=str(d / "i.png"))
+            sm = types.SimpleNamespace(input=c["input"], params=c["params"], wildcards=c["wildcards"], output=output, threads=1, config={}, resources=Named())
+            run_script(path, sm, [old_dir] if tag == "old" else [])
+            outs[tag] = output
+        if name == "visualisation_logi":
+            a_files = sorted(Path(outs["old"]["image"]).glob("*.png"))
+            b_files = sorted(Path(outs["new"]["image"]).glob("*.png"))
+            good = [f.name for f in a_files] == [f.name for f in b_files] and len(a_files) > 0 and all(
+                np.array_equal(mpimg.imread(a), mpimg.imread(b)) for a, b in zip(a_files, b_files))
+            msg = f"{len(a_files)} images"
+        else:
+            xa, xb = mpimg.imread(outs["old"]["image"]), mpimg.imread(outs["new"]["image"])
+            good = xa.shape == xb.shape and np.array_equal(xa, xb)
+            msg = f"shape {xa.shape}" + ("" if good else f", max diff {np.abs(xa.astype(float) - xb.astype(float)).max():.3g}" if xa.shape == xb.shape else f" vs {xb.shape}")
+            if name == "feature_importance":
+                ta, tb = pl.read_csv(outs["old"]["csv"]), pl.read_csv(outs["new"]["csv"])
+                tab = ta.columns == tb.columns and ta.equals(tb)
+                msg += f"; table equal {tab}"
+                good &= tab
+        ok &= good
+        print(f"{name:20s} {'IDENTICAL' if good else 'DIFFERENT'}  ({msg})", flush=True)
+    print("FIGURE SCRIPTS PARITY:", "OK" if ok else "DIFFERENCES")
+    return ok
+
+
 def parity_swf():
     """Old vs new sample_wise_features.py (wide Parquet table and long annotation table) and kegg.py on small synthetic inputs."""
     tmp = Path(tempfile.mkdtemp(prefix="parity_swf_"))
@@ -350,4 +444,4 @@ def parity_swf():
 
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "cv"
-    sys.exit(0 if {"cv": parity_cv, "select": parity_select, "logo": parity_logo, "swf": parity_swf}[which]() else 1)
+    sys.exit(0 if {"cv": parity_cv, "select": parity_select, "logo": parity_logo, "swf": parity_swf, "figs": parity_figs}[which]() else 1)

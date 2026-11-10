@@ -45,9 +45,10 @@ so **`pixi install --all` (needs network) and a re-lock are required once** in e
 | `sample_wise_features` (data_wrangling) | `scripts/sample_wise_features.py` -> `steps.aggregate_features` (wide tables, lazy, 1000 columns at a time) or `steps.aggregate_annotation_features` (eggNOG / KEGG: sparse, never pivoted) | the 480-line aggregation script |
 | `kegg_features` (data_wrangling) | `scripts/kegg.py` -> `steps.kegg_completeness_features` | the 320-line KEGG module / pathway script |
 | `logo` (model_training) | `scripts/training/logo.py` -> `steps.logo_table` + `steps.logi_table` (same 8 outputs) | the 600-line LOGO/LOGI script |
-| `feature_importance`, `gridded_experiment`, 3 downstream scripts | unchanged scripts that import `microbiome_ml.train.model_zoo` | four copies of `model_zoo.py` |
+| `visualisation`, `visualisation_logo`, `visualisation_logi`, `pca_plot`, `importances` (model_training) | `scripts/analysis/*.py` -> `steps.plot_predictions`, `plot_logo_predictions`, `plot_logi_predictions`, `plot_pca`, `plot_feature_importances` (`microbiome_ml.visualise.diagnostics`) | `visualisation_functions.py` and the five plotting scripts (about 1,000 lines) |
+| `gridded_experiment`, 3 downstream scripts | unchanged scripts that import `microbiome_ml.train.model_zoo` | four copies of `model_zoo.py` |
 
-The rules themselves are unchanged. The same steps are also available as `python -m microbiome_ml.cli <step>` for use by hand (notebooks, `mqsub` one-liners).
+**No snakefile changed**: every rule keeps its inputs, outputs, params, resources, env and `script:` directive; only the scripts behind them are now thin. The same steps are also available as `python -m microbiome_ml.cli <step>` for use by hand (notebooks, `mqsub` one-liners).
 
 The scripts keep the existing log convention (`configure_logger`: `params: logfile`, attempt 1 truncates, retries append). Behaviour changes to know about:
 

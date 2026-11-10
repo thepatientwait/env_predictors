@@ -5,6 +5,24 @@ branch `refactor/env-predictors-integration` (upstream `thepatientwait/microbiom
 
 Status lines below are claims from code reading on 2026-11-09, not run results. Verify against logs before acting on them.
 
+## 0a. Update 2026-11-10: rules use thin scripts; LOGI, sample-wise features and visualisations moved to the module
+
+* **Rules call scripts, not the CLI.** The snakefiles are byte-identical to the base commit; each rule's script is a 20-40 line mapping from the
+  `snakemake` object to a `microbiome_ml.steps` function (grids still come from `snakemake.config`). The CLI is kept (`python -m microbiome_ml.cli`),
+  for use by hand; it calls the same functions.
+* **LOGO + LOGI** (`train.validation`, `steps.logo_table` / `logi_table`): the `logo` script went from ~600 to ~45 lines. Parity with the retired script:
+  LOGO identical; LOGI identical for the same holdout rows (the module's holdout splitter differs by design).
+* **Sample-wise features** (`wrangle.annotations`, `steps.aggregate_annotation_features` / `kegg_completeness_features`; wide tables via
+  `steps.aggregate_features`): eggNOG / KEGG long tables are aggregated on a sparse matrix, never pivoted; equal to the retired local functions on real
+  KEGG and eggNOG slices (relative difference <= 1e-14) and to `kegg.py` exactly. Scale: v2 `genome_spot` (306,260 genomes x 8,610 columns) geometric
+  mean over 71,435 samples in 214 s / 12 GB; the 40 M-row KEGG slice in 29 s / 1.9 GB.
+* **Visualisations** (`visualise.diagnostics`, `steps.plot_*`): the five plotting scripts and `visualisation_functions.py` (about 1,000 lines) became
+  five 25-line scripts; every figure is pixel-identical to the retired script's.
+* Parity harnesses in `tests/parity/`: `script_parity.py {cv,select,logo,swf,figs}`, `aggregation_parity.py`, `annotation_parity.py`, `kegg_parity.py`,
+  `figure_parity.py`. They load the ORIGINAL scripts from git (`BASE`, commit `5085bf1`) and compare outputs.
+* Not moved: `ecological_samples.py`, `split_data.py` beyond the splitter, OGT, gridded, ensembles, niche and all downstream analyses; the downstream
+  figures (`fig_*`) are the next candidates for `visualise`.
+
 ## 0. Status at the end of the first working session (2026-11-09)
 
 Module branch `refactor/env-predictors-integration` (13 commits on top of `682276c`, 420 tests passing; pytest was run from a cached copy because
