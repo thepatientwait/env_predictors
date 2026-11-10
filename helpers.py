@@ -1,3 +1,4 @@
+import fnmatch
 from pathlib import Path
 
 
@@ -138,17 +139,29 @@ def get_test_subset(config):
     return sub if enabled else None
 
 
-def discover_feature_sets(features_root, selection="all"):
+# Sample-wise tables that older runs left on disk but that are no longer built (see data_wrangling/config.yaml, constants): presence_absence only
+# wrote richness / total abundance, and a weighted median is just the weighted mean. A stale file must not be discovered and trained on just
+# because it is still in the directory.
+RETIRED_SUB_TYPES = (
+    "presence_absence~*",
+    "median~abundance",
+    "median~sqrt_abundance",
+)
+
+
+def discover_feature_sets(features_root, selection="all", exclude=RETIRED_SUB_TYPES):
     """Return a deterministic, sorted list of (feature_type, sub_type) tuples.
 
     selection:
-      "all"            every <features_root>/<feature_type>/<sub_type>.csv
+      "all"            every <features_root>/<feature_type>/<sub_type>.csv except the `exclude` patterns (fnmatch on the sub-type)
       {type: sub|[..]} only the listed sub-types of the listed feature types
     Missing files raise, so a typo in the config fails at parse time.
     """
     features_root = Path(features_root)
     found = sorted(
-        (path.parent.name, path.stem) for path in features_root.glob("*/*.csv")
+        (path.parent.name, path.stem)
+        for path in features_root.glob("*/*.csv")
+        if not any(fnmatch.fnmatchcase(path.stem, pattern) for pattern in exclude)
     )
     if selection in (None, "all"):
         return found

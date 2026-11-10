@@ -22,6 +22,12 @@ OUTPUT                  = snakemake.output['output']
 
 FEATURE_COLUMN_CHUNK    = 1000          # columns aggregated at a time (peak memory grows ~5 MB per column)
 
+# retired combinations: fail loudly instead of writing a table that is not what its name says
+if METHOD == 'presence_absence':
+    raise ValueError('presence_absence is retired (it only wrote richness and total abundance); use the richness method if you need those')
+if METHOD == 'median' and WEIGHTING != 'none':
+    raise ValueError('a weighted median is not implemented (it would silently be the weighted mean, a duplicate of arithmetic_mean); use weighting none')
+
 logger.info(f'Aggregating {SPECIES_WISE_FEATURES} with {METHOD} and {WEIGHTING}...')
 if FEATURE_COL:
     steps.aggregate_annotation_features(

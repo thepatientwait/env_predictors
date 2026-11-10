@@ -259,10 +259,14 @@ TEST_SUBSET = get_test_subset(config)      # --config test_subset=true: only the
 _pins = TEST_SUBSET["feature_sets"] if TEST_SUBSET else None
 
 if _pins is None:
-    AGGREGATED_FEATURES = expand(str(FEATURES / '{feature_type}' / '{agg}~{weight}.csv'),
-                                feature_type=AGG_FEATURE_TYPES,
-                                agg=AGGREGATION_METHODS,
-                                weight=WEIGHTING_STRATEGIES)
+    UNWEIGHTED_ONLY = CFG_CONSTANTS.get("unweighted_only_methods", [])
+    AGGREGATED_FEATURES = [
+        str(FEATURES / feature_type / f"{agg}~{weight}.csv")
+        for feature_type in AGG_FEATURE_TYPES
+        for agg in AGGREGATION_METHODS
+        for weight in WEIGHTING_STRATEGIES
+        if weight == "none" or agg not in UNWEIGHTED_ONLY
+    ]
     _ranks = TAXONOMIC_LEVELS
 else:
     AGGREGATED_FEATURES = [str(FEATURES / ft / f"{sub}.csv") for ft, sub in _pins.items() if ft in AGG_FEATURE_TYPES]

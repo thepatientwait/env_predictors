@@ -11,8 +11,11 @@ data_wrangling:
       - geometric_mean
       - harmonic_mean
       - median
-      - presence_absence
       - max_abundance
+    # methods that have no weighted form: only built with weighting `none` (a weighted median is just the weighted mean, i.e. a duplicate
+    # of arithmetic_mean). presence_absence was retired 2026-11-10: it only wrote richness / total abundance, identical for every feature type.
+    unweighted_only_methods:
+      - median
     weighting_strategies:
       - none
       - abundance
