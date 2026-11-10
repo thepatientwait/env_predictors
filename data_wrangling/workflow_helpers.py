@@ -89,6 +89,21 @@ def build_species_manifest(manifest_path, genome_pattern, cds_pattern, protein_p
     return meta
 
 
+def species_table_shape(path):
+    """``(columns, bytes)`` of a species-wise table: a CSV file (header line, file size) or a Parquet directory (schema of its first file, summed
+    size of the files). ``(0, 0)`` when it does not exist yet."""
+    p = Path(path)
+    if p.is_dir():
+        files = sorted(p.glob("*.parquet"))
+        if not files:
+            return 0, 0
+        return len(pl.read_parquet_schema(files[0])), sum(f.stat().st_size for f in files)
+    try:
+        return table_columns(path), p.stat().st_size
+    except OSError:
+        return table_columns(path), 0
+
+
 def sample_wise_resources(feature_type, agg, species_table, cfg, attempt=1):
     """``(mem_mb, minutes)`` for one ``sample_wise_features`` job, from the size of its input instead of one flat request.
 
@@ -96,11 +111,16 @@ def sample_wise_resources(feature_type, agg, species_table, cfg, attempt=1):
     twice the columns the coefficient was measured on), doubled per retry. ``columns`` is the header of a wide species table (nucleotide, genome_spot)
     or the measured number of output columns for the long annotation tables (eggnog, kegg: their width is the number of common features, not a header).
     Runtime = the measured maximum of the long tables, else ``base`` + ``per_gb`` x file size in GB, times ``runtime_margin``, times the attempt.
+    A species table that does not exist yet (it is made in the same run) takes ``expected_columns`` / ``expected_gb`` of the config.
     The numbers come from ``tools/resource_history.py`` on earlier runs (``config.yaml: rule_resources.sample_wise_features``).
     """
     long_types = set(cfg["long_format_types"])
     measured = cfg["measured_columns"][feature_type]
-    columns = measured if feature_type in long_types else (table_columns(species_table) - 1) or measured
+    table_cols, table_bytes = species_table_shape(species_table)
+    if not table_cols:                                    # not built yet when the DAG is built: assume the expected v2 size, never the minimum request
+        table_cols = cfg.get("expected_columns", {}).get(feature_type, measured + 1)
+        table_bytes = cfg.get("expected_gb", {}).get(feature_type, 0) * 1e9
+    columns = measured if feature_type in long_types else table_cols - 1
     per_column = cfg["mb_per_column"][feature_type][agg]
     margin = cfg["extrapolation_margin"] if columns > 2 * measured else cfg["margin"]
     mem = (cfg["base_mb"] + columns * per_column) * margin
@@ -109,10 +129,6 @@ def sample_wise_resources(feature_type, agg, species_table, cfg, attempt=1):
     if feature_type in minutes_cfg["fixed"]:
         minutes = minutes_cfg["fixed"][feature_type]
     else:
-        try:
-            gigabytes = os.path.getsize(species_table) / 1e9
-        except OSError:
-            gigabytes = 0.0
-        minutes = minutes_cfg["base"] + minutes_cfg["per_gb"] * gigabytes
+        minutes = minutes_cfg["base"] + minutes_cfg["per_gb"] * table_bytes / 1e9
     minutes = int(min(max(minutes * cfg["runtime_margin"], cfg["min_minutes"]), cfg["max_minutes"] / attempt)) * attempt
     return mem, minutes

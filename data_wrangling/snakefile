@@ -179,6 +179,9 @@ CFG_SPECIES                 = DW_CFG["runtime"]["species_subworkflow"]
 SPECIES_FEATURE_TYPES       = CFG_SPECIES["feature_types"]
 SPECIES_V2_DIR              = local_path(PATHS_OUTPUTS["species_v2_dir"])
 SPECIES_BATCH_PATTERN       = SPECIES_V2_DIR / "batches" / "{feature_type}" / "batch_{batch_id}.csv"
+# The v2 species tables as Parquet (one file per batch): polars needs ~1.9 MB of memory per row to read the wide genome_spot CSV
+# (600 GB for 306k genomes), the Parquet table is read with flat memory. The sample-wise rules read this, not the concatenated CSV.
+SPECIES_V2_PARQUET          = SPECIES_V2_DIR / "parquet" / "{feature_type}"
 # A dispatcher's declared output is a small marker, NOT the batch tables: snakemake deletes the outputs of a failed job, and a
 # batch that fails at its last step (e.g. one retried job out of memory) would otherwise lose the tables it already wrote.
 SPECIES_BATCH_DONE          = SPECIES_V2_DIR / "batches" / "done" / "batch_{batch_id}.done"
@@ -277,7 +280,7 @@ if _pins is None or "kegg_pathways" in _pins:
 # feature mapping
 FULL_SPECIES_FEATURE_MAP = {
     # v1 = legacy tables; v2 = batch workflow with exact k-mers + protein 2/3-mers (see species_v2_dir)
-    **{ft: (FULL_SPECIES_FEATURES if SPECIES_FEATURES_VERSION == "v1" else str(SPECIES_V2_DIR / "{feature_type}.csv")).format(feature_type=ft)
+    **{ft: (FULL_SPECIES_FEATURES if SPECIES_FEATURES_VERSION == "v1" else str(SPECIES_V2_PARQUET)).format(feature_type=ft)
        for ft in SPECIES_FEATURE_TYPES},
     "eggnog": str(EGGNOG),
     "kegg": str(KEGG),
@@ -559,6 +562,28 @@ rule concat_all_species_features:
         env("tabular")
     script:
         "scripts/concat_species_batches.py"
+
+
+rule species_parquet:
+    input:
+        done = expand(str(SPECIES_BATCH_DONE), batch_id=BATCH_IDS)
+    output:
+        parquet_dir = directory(str(SPECIES_V2_PARQUET))
+    params:
+        logfile = "logs/species_parquet/{feature_type}.log",
+        batch_files = lambda wildcards: expand(str(SPECIES_BATCH_PATTERN), batch_id=BATCH_IDS,
+                                               feature_type=wildcards.feature_type),
+    wildcard_constraints:
+        feature_type = "|".join(SPECIES_FEATURE_TYPES)
+    resources:
+        mem_mb = get_mem_mb(CFG_RULE_RESOURCES["species_parquet"]["mem_mb"], TOTAL_ATTEMPTS),
+        runtime = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    retries: TOTAL_ATTEMPTS - 1          # snakemake counts retries, attempts = retries + 1
+    conda:
+        env("tabular")
+    script:
+        "scripts/species_batches_to_parquet.py"
 
 
 # sample-wise feature generation rules

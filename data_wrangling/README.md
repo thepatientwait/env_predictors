@@ -7,6 +7,9 @@ Pipeline for filtering ecological metagenome samples and generating representati
 once per batch by `run_species_feature_batches` (nested snakemake; profile/limits under
 `runtime.species_subworkflow` in `config.yaml`). Output goes to `outputs/features/species_v2/`; the legacy
 tables in `outputs/features/species/` are untouched until `species_features.use_version: v2`.
+`species_parquet` converts the batch tables to `species_v2/parquet/<type>/` (one Parquet file per batch, one batch in memory at a time);
+`sample_wise_features` reads that directory (`scripts/species_tables.py`). `concat_all_species_features` still builds the `<type>.csv`
+tables, but nothing depends on them.
 
 - `trnascan` / `barrnap` run per genome and are consolidated per batch (`rna/<tool>/batch_N.fa.gz`), so
   changing the counting code never reruns them.

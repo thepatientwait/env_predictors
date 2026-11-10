@@ -53,7 +53,7 @@ data_wrangling:
     target_threads: 20
 
   # which species-wise tables the sample-wise rules read: v1 = legacy (outputs/features/species/*.csv),
-  # v2 = outputs/features/species_v2/*.csv from the batch workflow (new k-mers). Switching to v2
+  # v2 = outputs/features/species_v2/parquet/<type>/ (rule species_parquet, from the batch workflow; new k-mers). Switching to v2
   # changes the feature columns, so the sample-wise tables and models must be rerun afterwards.
   species_features:
     use_version: v2
@@ -93,6 +93,8 @@ data_wrangling:
       mem_mb_multiplier: 4
     concat_species_features:
       mem_mb: 20000
+    species_parquet:
+      mem_mb: 12000      # one 5,000-genome batch of genome_spot peaked at 3 GB (measured 2026-11-09); the rest is margin
     kegg_features:
       mem_mb: 100000
     sample_wise_features:
@@ -111,6 +113,9 @@ data_wrangling:
       max_mb: 900000
       long_format_types: [eggnog, kegg]
       measured_columns: {nucleotide: 242, genome_spot: 210, eggnog: 3576, kegg: 6099}
+      # v2 species tables (columns without acc; size of the Parquet table, CSV / 3) for when the table is not built yet at DAG time
+      expected_columns: {nucleotide: 630, genome_spot: 8610}
+      expected_gb: {nucleotide: 1.2, genome_spot: 20}
       mb_per_column:
         nucleotide:  {arithmetic_mean: 2.1, geometric_mean: 3.8, harmonic_mean: 3.4, median: 19.5, presence_absence: 3.4, max_abundance: 37.7}
         genome_spot: {arithmetic_mean: 4.4, geometric_mean: 2.9, harmonic_mean: 4.4, median: 24.4, presence_absence: 4.4, max_abundance: 50.2}

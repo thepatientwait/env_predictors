@@ -81,6 +81,24 @@ class TestSampleWiseResources(unittest.TestCase):
             self.assertEqual(wh.sample_wise_resources("genome_spot", "max_abundance", table(tmp, 80000), CFG)[0], CFG["max_mb"])
             self.assertEqual(wh.sample_wise_resources("nucleotide", "arithmetic_mean", table(tmp, 5), CFG)[0], CFG["min_mb"])
 
+    def test_parquet_directory_has_the_same_width_as_the_csv(self):
+        import polars as pl
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "parquet"
+            d.mkdir()
+            pl.DataFrame({"acc": ["a"], **{f"c{i}": [1.0] for i in range(8610)}}).write_parquet(d / "batch_0.parquet")
+            columns, size = wh.species_table_shape(str(d))
+            self.assertEqual(columns, 8611)
+            self.assertGreater(size, 0)
+            self.assertEqual(wh.sample_wise_resources("genome_spot", "arithmetic_mean", str(d), CFG)[0],
+                             wh.sample_wise_resources("genome_spot", "arithmetic_mean", table(tmp, 8610), CFG)[0])
+        self.assertEqual(wh.species_table_shape("/no/such/dir"), (0, 0))
+
+    def test_table_built_in_the_same_run_gets_the_expected_size(self):
+        mem, minutes = wh.sample_wise_resources("genome_spot", "arithmetic_mean", "/no/such/dir", CFG)
+        self.assertGreater(mem / 1024, 50)                       # not the minimum request: the v2 genome_spot table has 8,610 columns
+        self.assertGreater(minutes, 100)
+
 
 if __name__ == "__main__":
     unittest.main()

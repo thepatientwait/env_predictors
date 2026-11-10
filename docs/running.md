@@ -76,6 +76,10 @@ snakemake). It forwards Ctrl-C/kill to the nested run.
   per-genome outputs are kept and only the missing steps run.
 * **Batch-level memory** (`species_subworkflow` in `config.yaml`, first attempt, doubled on each retry): `protein_kmers_mem_mb` 20000 and
   `nucleotide_counts_mem_mb` 8000, both measured on a 5,000-genome batch (about 13 GB and 1.3 GB peak). Scale them with `batch_size`.
+* **Parquet table:** `species_parquet` writes `species_v2/parquet/<type>/batch_<id>.parquet` (Float64, union of columns, same fill rule as the
+  concatenation; about 25 s and 3 GB per genome_spot batch, 62 batches, about 20 GB in all). `sample_wise_features` reads it because polars
+  needs about 1.9 MB per row for the genome_spot CSV (measured 2026-11-09: 10.7 GB at 5,000 rows, 20 GB at 10,000), which no job size covers.
+  While the table does not exist yet (same run), `sample_wise_features` takes `expected_columns` / `expected_gb` from the config for its request.
 * **Concatenation:** `concat_all_species_features` takes the union of columns over batches. For the `nucleotide` table a column missing
   from a batch (a tRNA anticodon or rRNA subunit none of its genomes has) is filled with 0, as inside a batch; other tables keep null.
 * **barrnap** writes `barrnap.bed` into its working directory, so concurrent jobs in one directory overwrote each other's file

@@ -39,8 +39,15 @@ class TestParse(unittest.TestCase):
                 (d / "x.OU").write_text(OU.format(exit=exit_status).replace("5242880kb", mem))
                 (d / "x.ER").write_text(ER.replace("\\n", "\n"))
             (root / "2026-02-04" / "data_wrangling.genome.9-1").mkdir()                       # skipped by default
+            old = root / "2026-02-04" / "snakejobsample_wise_features.7.sh-5"                  # job name without the workflow (unpatched snakemake_mqsub)
+            old.mkdir()
+            (old / "x.OU").write_text(OU.format(exit="0"))
+            (old / "x.ER").write_text("  Snakefile: /home/u/phd/env_predictors/data_wrangling/snakefile\n" + ER.replace("\\n", "\n"))
             rows = rh.collect(root=root)
-            self.assertEqual(len(rows), 3)
+            self.assertEqual(len(rows), 4)
+            self.assertEqual({r['workflow'] for r in rows}, {'data_wrangling'})
+            self.assertEqual(len(rh.collect(root=root, workflows=['model_training'])), 0)
+            rows = [r for r in rows if r['jobid'] != '7']
             s = rh.summarise(rows, ("rule", "agg"))[0]
             self.assertEqual((s["jobs"], s["ok"], s["failed"], s["exits"]), (3, 2, 1, "143:1"))
             self.assertEqual((s["mem_used_p50"], s["mem_used_max"], s["mem_req_over_max"]), (1.5, 2.0, 24.0))     # 48 GB requested for a 2 GB peak

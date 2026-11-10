@@ -25,6 +25,8 @@ from pathlib import Path
 LOGS = Path(os.environ.get("QSUB_LOGS", Path.home() / "qsub_logs"))
 COLUMNS = ["date", "workflow", "rule", "jobid", "wildcards", "req_mem_gb", "used_mem_gb", "req_wall_min", "used_wall_min", "req_cpus", "cput_min", "exit"]
 JOB_DIR = re.compile(r"^(?P<workflow>[A-Za-z_0-9]+)\.(?P<rule>[A-Za-z_0-9]+)\.(?P<jobid>\d+)-\d+$")
+SNAKEJOB_DIR = re.compile(r"^snakejob(?P<rule>[A-Za-z_0-9]+)\.(?P<jobid>\d+)\.sh-\d+$")         # unpatched snakemake_mqsub: no workflow in the name
+WORKFLOW_IN_LOG = re.compile(r"Snakefile:\s*\S*/([A-Za-z_0-9]+)/snakefile")
 
 
 def hms(text):
@@ -74,7 +76,13 @@ def collect(since="", workflows=(), rules=(), skip=("genome",), root=LOGS):
             continue
         for name in os.listdir(root / day):
             m = JOB_DIR.match(name)
-            if not m or m["rule"] in skip or (workflows and m["workflow"] not in workflows) or (rules and m["rule"] not in rules):
+            old = None if m else SNAKEJOB_DIR.match(name)
+            if not (m or old):
+                continue
+            rule = (m or old)["rule"]
+            if rule in skip or (rules and rule not in rules):
+                continue
+            if m and workflows and m["workflow"] not in workflows:
                 continue
             folder = root / day / name
             files = os.listdir(folder)
@@ -82,8 +90,12 @@ def collect(since="", workflows=(), rules=(), skip=("genome",), root=LOGS):
             er = next((f for f in files if f.endswith(".ER")), None)
             if not ou:
                 continue
-            row = parse_job(read_head(folder / ou), read_head(folder / er) if er else "")
-            rows.append({"date": day, "workflow": m["workflow"], "rule": m["rule"], "jobid": m["jobid"], **row})
+            er_text = read_head(folder / er) if er else ""
+            workflow = m["workflow"] if m else (WORKFLOW_IN_LOG.search(er_text) or [None, ""])[1]
+            if old and workflows and workflow not in workflows:
+                continue
+            row = parse_job(read_head(folder / ou), er_text)
+            rows.append({"date": day, "workflow": workflow, "rule": rule, "jobid": (m or old)["jobid"], **row})
     return rows
 
 

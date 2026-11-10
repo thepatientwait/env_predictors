@@ -17,7 +17,9 @@ batch of 5,000 genomes):
   in-frame codons and tRNA/rRNA counts. (The previous `str.count` implementation ignored overlaps, so the old 2-mer
   columns differ by up to about 0.02.)
 * `genome_spot` = the GenomeSPOT table plus amino-acid 2-mers and 3-mers (8,400 columns) of the whole proteome.
-* Set `species_features.use_version: v2` to make the sample-wise rules read these tables (outputs in `species_v2/`).
+* Set `species_features.use_version: v2` to make the sample-wise rules read these tables (outputs in `species_v2/`). They read the Parquet copy
+  `species_v2/parquet/<type>/batch_N.parquet` made by rule `species_parquet`, not the concatenated CSV: polars needs about 1.9 MB of memory per row to
+  read the 8,610-column genome_spot CSV (about 600 GB for 306k genomes; more memory never helped), the Parquet table is read with flat memory (about 13 GB for the filter step).
 
 **Sample-wise** (`sample_wise_features`): each sample's feature vector is an abundance-weighted aggregate (mean,
 geometric mean, ...) of the features of the species found in it. Species are linked to genomes through
