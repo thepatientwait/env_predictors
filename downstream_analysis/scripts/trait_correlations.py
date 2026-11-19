@@ -10,6 +10,7 @@ import numpy as np
 import polars as pl
 from scipy import stats
 
+from common.wide_csv import read_wide_csv
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -21,9 +22,10 @@ meta = pl.read_csv(snakemake.input["metadata"], infer_schema_length=10000).selec
 
 rows = []
 for path, name in zip(snakemake.input["tables"], snakemake.params["table_names"]):
-    df = pl.read_csv(path, infer_schema_length=10000).join(meta, on="acc", how="inner")
-    feats = [c for c in df.columns if c not in meta.columns]
-    df = df.with_columns(pl.col(feats).cast(pl.Float64, strict=False))
+    # only samples with at least one label are used, read row by row (see common/wide_csv.py for why)
+    feats = [c for c in pl.read_csv(path, n_rows=0).columns if c not in meta.columns]
+    labelled = set(meta.filter(pl.any_horizontal([pl.col(f"label~{t}").is_not_null() for t in TARGETS]))["acc"].to_list())
+    df = read_wide_csv(path, feats, labelled, dtype=np.float64).join(meta, on="acc", how="inner")
     for domain in ("marine", "terrestrial"):
         d = df.filter(pl.col("domain") == domain)
         for t in TARGETS:

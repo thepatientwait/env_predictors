@@ -18,6 +18,7 @@ import os
 import numpy as np
 import polars as pl
 
+from common.wide_csv import read_wide_csv
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -29,7 +30,6 @@ OUTPUT = snakemake.output["coverage"]
 KEY = dict(snakemake.params["key"])                 # feature_type, sub_type, target
 MIN_SAMPLES = int(snakemake.params["min_samples"])
 NON_FEATURES = {"acc", "target"}
-CHUNK = 2_500
 
 
 def main():
@@ -41,24 +41,10 @@ def main():
     labelled_list = sorted(labelled)
     logger.info(f"{KEY}: {len(selected)} selected features, {len(labelled)} labelled samples")
 
-    # read only the selected columns, in windows of CHUNK rows: polars needs ~0.5 MB of parse buffer per row for a table with
-    # thousands of columns (a 6 GB, 6,100-column table was OOM-killed at 33 GB when read in one go)
-    dtypes = {c: pl.Float64 for c in selected}
-    parts, offset = [], 0
-    while True:
-        part = pl.read_csv(FEATURES, columns=["acc"] + selected, schema_overrides=dtypes, infer_schema=False,
-                           skip_rows_after_header=offset, n_rows=CHUNK)
-        if part.height == 0:
-            break
-        keep = part.filter(~pl.col("acc").is_in(labelled_list))
-        parts.append(keep.with_columns(pl.col(selected).fill_null(0.0)).with_columns(pl.col(selected).cast(pl.Float32)))   # float32 halves the table; equality of rows is unaffected
-        offset += part.height
-        done = part.height < CHUNK
-        del part, keep
-        if done:
-            break
-    x = pl.concat(parts)
-    logger.info(f"read {offset} samples x {len(selected)} selected features; {x.height} unlabelled")
+    # selected columns of the unlabelled samples, read row by row (see common/wide_csv.py for why); empty cells are NaN, which counts as
+    # absent below, exactly as the 0.0 the old null fill gave
+    x = read_wide_csv(FEATURES, selected, labelled, keep_samples=False)
+    logger.info(f"read {len(selected)} selected features; {x.height} unlabelled samples")
     n = x.height
     vals = x.select(selected).to_numpy()
     present = np.isfinite(vals) & (vals != 0)      # NaN counts as absent
