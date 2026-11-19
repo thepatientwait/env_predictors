@@ -746,7 +746,7 @@ rule trait_correlations:
     threads: 1
     retries: rule_resources("tables")["retries"]
     resources:
-        mem_mb  = get_mem_mb(BASE_MEM_MB * 2, TOTAL_ATTEMPTS),
+        mem_mb  = get_mem_mb(BASE_MEM_MB * 16, TOTAL_ATTEMPTS),   # reads the full 14 GB genome_spot table; OOM at 32 GB
         runtime = rule_resources("tables")["runtime"],
     conda:
         env("predict")
