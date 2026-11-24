@@ -152,10 +152,12 @@ def gridded_experiments():
     if not path:
         return
     df = add_labels(pl.read_csv(path))
-    wide = df.pivot(on="experiment", index=["target", "feature_label"], values="r2")
+    # one row per model: the gridded experiments run every model (rf and ridge) per feature set
+    wide = df.pivot(on="experiment", index=["target", "feature_label", "model"], values="r2")
     out = wide.with_columns(pl.col("target").replace_strict({t: i for i, t in enumerate(TARGETS)}).alias("_t")) \
               .sort("_t", "measured_only", descending=[False, True]).drop("_t")
     out = out.select(pl.col("target").replace(TARGET_LABELS).alias("Target"), pl.col("feature_label").alias("Feature set"),
+                     pl.col("model").alias("Model"),
                      *[pl.col(c).alias(f"R2 {c.replace('_', ' ')}") for c in ("measured_only", "measured_plus_gridded", "gridded_only") if c in wide.columns])
     write_table(out, f"{OUT_DIR}/gridded_experiments",
                 "Test R2 on measured samples when training on measured, measured plus gridded, or gridded labels only.",

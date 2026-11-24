@@ -107,7 +107,7 @@ def main():
     axF.set_xticks(range(len(counts)))
     axF.set_xticklabels(labels, rotation=40, ha="right", rotation_mode="anchor", fontsize=S(5.2))
     axF.set_ylabel(f"Samples below {TAIL:g} {unit}")
-    cv = pl.read_csv(snakemake.input["cv"][0]).filter(pl.col("real") < float(TAIL))
+    cv = pl.read_csv(snakemake.input["cv"]).filter(pl.col("real") < float(TAIL))
     mae_in = float((cv["real"] - cv["pred"]).abs().mean())
     mae_out = float((ptail["y"] - ptail["base"]).abs().mean())
     axF.text(0.98, 0.95, f"tail MAE ({unit})\nstudy held out: {mae_out:.0f}\nstudy in training: {mae_in:.0f}", transform=axF.transAxes,
