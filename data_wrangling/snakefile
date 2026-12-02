@@ -149,6 +149,10 @@ OA_MODEL                    = 'data/climatology/ocean_soda/oa_model.nc'
 # TODO: update
 MLD_MASK                    = 'data/climatology/woa/woa18/mld'
 
+# land: global ERA5-Land soil temperature, one summary file per year (2009-2024 spans the sample dates; most samples are from 2015-2023)
+ERA5_LAND_YEARS             = list(range(2009, 2025))
+ERA5_LAND_GLOBAL            = 'data/climatology/era5_land/{year}.nc'
+
 
 # outputs   
 # -------   
@@ -436,6 +440,74 @@ rule ocean_annotations:
         env("annotation")
     script:
         "scripts/ocean_annotations.py"
+
+# global ERA5-Land soil temperature (all four levels), to compare our land samples with the whole land surface. Not part of `all`:
+#   snakemake era5_land_global_all
+# Needs a Copernicus CDS account (~/.cdsapirc); the CDS queue makes each year slow, so the runtime is the default 8 h.
+rule era5_land_global:
+    output:
+        output                  = ERA5_LAND_GLOBAL
+    params:
+        logfile = "logs/era5_land_global_{year}.log",
+    resources:
+        mem_mb                  = get_mem_mb(16000, TOTAL_ATTEMPTS),
+        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    retries: TOTAL_ATTEMPTS - 1
+    conda:
+        env("annotation")
+    script:
+        "scripts/era5_land_global.py"
+
+
+rule era5_land_global_all:
+    input:
+        expand(ERA5_LAND_GLOBAL, year=ERA5_LAND_YEARS)
+
+
+# typical daily soil temperature swing (average day of each month). Not part of `all`:
+#   snakemake era5_land_diurnal_all
+rule era5_land_diurnal:
+    output:
+        output                  = 'data/climatology/era5_land_diurnal/{year}.nc'
+    params:
+        logfile = "logs/era5_land_diurnal_{year}.log",
+    resources:
+        mem_mb                  = get_mem_mb(32000, TOTAL_ATTEMPTS),
+        runtime                 = get_runtime(BASE_RUNTIME, TOTAL_ATTEMPTS)
+    threads: 1
+    retries: TOTAL_ATTEMPTS - 1
+    conda:
+        env("annotation")
+    script:
+        "scripts/era5_land_diurnal.py"
+
+
+rule era5_land_diurnal_all:
+    input:
+        expand('data/climatology/era5_land_diurnal/{year}.nc', year=ERA5_LAND_YEARS)
+
+
+# land area against our soil samples, per soil level and 5 degC bin. Not part of `all`:
+#   snakemake land_coverage
+rule land_coverage:
+    input:
+        era5                    = expand(ERA5_LAND_GLOBAL, year=ERA5_LAND_YEARS)
+    output:
+        output                  = 'outputs/annotations/land_coverage.csv'
+    params:
+        logfile = "logs/land_coverage.log",
+        # a param, not an input, so this never triggers the slow, networked land_annotations rule (as in split_data)
+        land_labels             = OUTPUT_LAND
+    resources:
+        mem_mb                  = get_mem_mb(16000, TOTAL_ATTEMPTS),
+        runtime                 = get_runtime('1h', TOTAL_ATTEMPTS)
+    threads: 1
+    conda:
+        env("annotation")
+    script:
+        "scripts/land_coverage.py"
+
 
 rule land_annotations:
     input:

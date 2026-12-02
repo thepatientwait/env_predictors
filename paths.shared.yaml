@@ -6,10 +6,9 @@ shared:
   test_subset:
     enabled: false
     targets: [ph, temp, oxy]
-    models: [rf, ridge]       # cheap subset: the reference forest and the linear baseline (the full run also has gb, en, mlp)
+    models: [rf, gb, ridge, en, mlp]       # benchmark all five model types (genome_spot left out)
     feature_sets:            # feature type -> sub-type (<aggregation>~<weighting>, or a rank for rank_relabund)
       eggnog: geometric_mean~abundance
-      genome_spot: arithmetic_mean~sqrt_abundance
       kegg: geometric_mean~abundance
       nucleotide: geometric_mean~abundance
       rank_relabund: [phylum, class, order, family, genus]

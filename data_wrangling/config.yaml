@@ -108,7 +108,8 @@ data_wrangling:
       # `python tools/resource_history.py collect jobs.tsv --since <date>` and `summary jobs.tsv --rule sample_wise_features --by feature_type,agg`
       # and update measured_columns / mb_per_column from the new peak memory of the successful jobs.
       # 2026-11-06/07: the recomputed eggnog / kegg tables (join fix: about twice the relative abundance linked) needed 2.6x / 2.9x the memory and 2.2x / 2.5x the time
-      # of the February runs; the coefficients below are the February ones scaled by that. nucleotide / genome_spot (v2) are still unmeasured (see MEMORY).
+      # of the February runs; the coefficients below are the February ones scaled by that. genome_spot (v2) is still unmeasured (see MEMORY).
+      # 2026-11-27: nucleotide (v2) set from OOM kills / successful retries (peaks: arithmetic ~4.4, median and max_abundance ~58 GB); geometric / harmonic are a guess above the 4 GB that failed.
       base_mb: 1000
       margin: 1.25
       extrapolation_margin: 1.5        # used when the table has more than 2x the columns the coefficient was measured on (v2 tables); a retry doubles the request
@@ -120,7 +121,7 @@ data_wrangling:
       expected_columns: {nucleotide: 630, genome_spot: 8610}
       expected_gb: {nucleotide: 1.2, genome_spot: 20}
       mb_per_column:
-        nucleotide:  {arithmetic_mean: 2.1, geometric_mean: 3.8, harmonic_mean: 3.4, median: 19.5, presence_absence: 3.4, max_abundance: 37.7}
+        nucleotide:  {arithmetic_mean: 9, geometric_mean: 15, harmonic_mean: 15, median: 83, presence_absence: 3.4, max_abundance: 78}
         genome_spot: {arithmetic_mean: 4.4, geometric_mean: 2.9, harmonic_mean: 4.4, median: 24.4, presence_absence: 4.4, max_abundance: 50.2}
         eggnog:      {arithmetic_mean: 28.6, geometric_mean: 28.9, harmonic_mean: 28.9, median: 55.4, presence_absence: 4.2, max_abundance: 68.9}
         kegg:        {arithmetic_mean: 23.5, geometric_mean: 25.2, harmonic_mean: 23.5, median: 53.1, presence_absence: 23.2, max_abundance: 53.1}

@@ -155,7 +155,7 @@ def main():
     # extra wrangling for marine ecoregions
     marine_ecoregions['ecoregion'] = \
         marine_ecoregions['ecoregion'].fillna(marine_ecoregions['PROVINC'])
-    marine_ecoregions = marine_ecoregions.drop(columns=['PROVINC'], axis=1)
+    marine_ecoregions = marine_ecoregions.drop(columns=['PROVINC'])
 
     # convert samples to geographic points
     # ------------------------------------
