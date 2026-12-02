@@ -153,11 +153,17 @@ Tail quantiles rise with sampling effort and prediction error, so compare specie
 | `variant_agreement`, `model_agreement_phylum` | headline vs other variants, best vs alt by phylum | correlation, mean difference | whether circularity or model choice matters, and where |
 | `threshold_sensitivity` | grid min samples (5 ... 100) x min bioprojects (1 ... 10) | species kept, offset, correlation with measured optimum | how arbitrary the support thresholds are |
 | `reliability`, `reliability_by_n` | 20 random splits of a species' bioprojects into halves (each >= 10 samples, >= 2 studies) | correlation of the two halves, **Spearman-Brown** corrected 2r / (1 + r) | whether a species' niche is reproducible; by statistic and sample size |
-| `z_check` | species with >= 6 bioprojects, 60 bootstraps: difference of half-sample medians / combined niche SE | SD of the z-values (should be 1) | whether the niche SEs are too small (SD > 1). Study bootstrap only |
+| `z_check` | species with >= 6 bioprojects, 60 bootstraps: difference of half-sample medians / combined niche SE | SD of the z-values (should be 1) | whether the niche SEs are too small (SD > 1). The half-sample SEs include the prediction noise (since 2026-11-23; before, study resampling only, so SD > 1 was expected and did not show the reported SEs were too small) |
 | `uncertainty_components` | splits the SE into study sampling and prediction error | variance shares | what limits precision |
+| `shrinkage_samples` | sample model on real labelled samples, leave-one-bioproject-out predictions: mean prediction per equal-count bin of the REAL value, SD of both, slope of prediction on measurement | slope (1 = none), SD ratio | whether the model pulls predictions towards the mean (cold samples too warm, hot too cold) |
+| `shrinkage_species` | species niche q05 / q50 / q95 from the same labelled samples, once from measured values and once from the predictions (same weights, same support rule) | predicted - measured, per species | how much of the offset between realised and fundamental niche shrinkage alone could produce. Labelled samples are mostly marine and inside the domain: it is a lower bound for the other samples |
 | `range_coverage` | share of abundance outside the genome-based range, measured vs predicted bounds | proportion | whether the fundamental range contains the realised one |
 
-Subset result of `z_check`: SD(z) about 1.3 (q50), 1.45 (q05), 1.56 (q95): SEs are too small by that factor; `se_inflation` is still 1.
+Subset result of `z_check` BEFORE the 2026-11-23 change (half-sample SE from study resampling only): SD(z) about 1.3 (q50), 1.45 (q05), 1.56 (q95). Not a valid test of the reported SEs, which also include prediction noise (median total / study-only SE: 1.4 for q50, 2.4 for q05, 4.0 for q95). 
+
+Subset result AFTER the change (run of 2026-11-25, log `downstream_analysis/.snakemake/log/2026-11-25T181940*`): SD(z) 0.92 (q50), 0.70 (q05), 0.46 (q95). The reported SEs are not too small; they are conservative, more so in the tails (likely because the prediction noise is drawn on top of a study bootstrap that already reflects part of it; not tested). `se_inflation` stays 1. The check cannot see a bias common to both halves, such as shrinkage.
+
+Shrinkage, same run: sample slope (predicted on real) 0.87 over 3,598 labelled samples. Species medians from predictions differ from medians from real values by about 1 degC (median absolute) for the 2,883 species with a real median below 30 degC, by -1.7 degC for 21 at 30 to 45 degC, and by -28 degC for the 2 at 45 degC or more.
 
 ## 8. Enrichment (`niche_enrichment`)
 
