@@ -151,7 +151,9 @@ def main():
     logger.info('Reading in data...')
     # read in data
     bioprojects      = pl.scan_csv(meta_path).select('acc', 'bioproject')
-    filtered_samples = pl.scan_csv(filtered_samples_path).join(bioprojects, on='acc', how='left', coalesce=True).collect()
+    # 137 samples have no bioproject (old SRA runs); each is its own group, since the splitter cannot sort null groups
+    filtered_samples = (pl.scan_csv(filtered_samples_path).join(bioprojects, on='acc', how='left', coalesce=True)
+                        .with_columns(pl.col('bioproject').fill_null(pl.col('acc'))).collect())
     ecoregions       = pl.read_csv(ecoregions_path)
 
     logger.info('Loading all labels...')

@@ -190,25 +190,24 @@ def study_title_filter(
 
 def recover_hot_springs(
     filtered_samples:   pl.DataFrame,
-    biome:              str
+    quality_samples:    pl.DataFrame,
+    biome:              str,
+    study_titles:       str
     ) ->                pl.DataFrame:
     """
-    Due to the lack of >30°C samples in the SRA, hot springs which don't pass
-        the other QC steps are added back in to the list of samples.
-        
-    Hot springs also may fall under the category of 'dominated samples' and
-        are incorrectly filtered out in the dominated_sample_filter function.
-
-    Hydrothermal vents would also be included here if there were any with
-        relevant metadata...
+    Add back the hot springs that only failed the dominated sample filter: very hot water is often dominated by one order, so that filter
+    removes the hottest samples. They must still pass the read quality and study title filters (without those, single-cell sorts and
+    low coverage runs came back in).
 
     Parameters:
     filtered_samples (pl.DataFrame): 
         The list of samples that have passed all QC steps.
+    quality_samples (pl.DataFrame):
+        The samples that passed the read quality filter, before the dominated sample filter.
 
     Returns:
     pl.DataFrame:
-        The filtered samples with hot springs added back in.
+        The filtered samples with the dominated hot springs added back in.
     """
 
     hot_springs = (
@@ -216,7 +215,9 @@ def recover_hot_springs(
         .read_csv(biome)
         .filter(pl.col('organism') == 'hot springs metagenome')
         .select('acc')
+        .join(quality_samples, on='acc', how='semi')
         )
+    hot_springs = study_title_filter(hot_springs, study_titles)
 
     filtered_samples = (
         pl
@@ -287,7 +288,7 @@ def main():
     
 
     logger.info('Filtering out low coverage and low quality samples...')
-    filtered_samples = (
+    quality_samples = (
         read_quality_filter(
             ROOT, 
             ATTR, 
@@ -296,7 +297,7 @@ def main():
     logger.info('Filtering out dominated samples...')
     filtered_samples = (
         dominated_sample_filter(
-            filtered_samples, 
+            quality_samples, 
             RELABUND))
 
     logger.info('Filtering out samples from bad biomes...')
@@ -312,11 +313,13 @@ def main():
             filtered_samples, 
             STUDY_TITLES))
 
-    logger.info('Adding back in any filtered hot springs...')
+    logger.info('Adding back the hot springs removed by the dominated sample filter...')
     filtered_samples = (
         recover_hot_springs(
             filtered_samples, 
-            BIOME))
+            quality_samples,
+            BIOME,
+            STUDY_TITLES))
 
     logger.info('Putting it all together...')
     final_samples = (
