@@ -10,6 +10,8 @@ Outputs (results/niche/tables/<variable>/):
   reliability_by_n.csv    the same, by number of samples of the species
   z_check.csv             are the bootstrap standard errors right? standardised differences between half-sample estimates (should have SD ~ 1)
   uncertainty_components.csv  standard error from study sampling alone vs study sampling + sample prediction error
+  shrinkage_samples.csv   sample model on real labelled samples (leave-one-bioproject-out): mean prediction per bin of the real value, SD, slope of pred on real
+  shrinkage_species.csv   species niche (q05 / q50 / q95) from the same labelled samples, measured vs predicted: the shrinkage as it reaches the niche
   range_coverage.csv      share of a species' abundance outside its genome-based [Tmin, Tmax], measured vs predicted bounds (fundamental variables)
 """
 import os
@@ -185,7 +187,8 @@ def z_check_outputs(long, lobo):
             for h in halves:
                 _, bph = np.unique(bp[h], return_inverse=True)
                 est.append(N.weighted_quantile(temp[a:b][h], w[a:b][h])[[0, 2, 4]])
-                rep_ = N.bootstrap_species(temp[a:b][h], w[a:b][h], bph, nb[a:b][h], None, B, RNG)
+                # with the prediction noise (grid), so the SE is the one the intervals use; study resampling alone omits the error the halves differ by
+                rep_ = N.bootstrap_species(temp[a:b][h], w[a:b][h], bph, nb[a:b][h], grid, B, RNG)
                 se.append(rep_[:, [0, 2, 4]].std(axis=0, ddof=1))
             for j, s in enumerate(STATS3):
                 d = est[0][j] - est[1][j]
@@ -198,6 +201,21 @@ def z_check_outputs(long, lobo):
     for s in STATS3:
         zz = z.filter(pl.col("stat") == s)["z"].drop_nulls().to_numpy()
         logger.info(f"standard-error check {s}: SD(z) = {zz.std(ddof=1):.2f} (robust {N.robust_sd(zz):.2f}), |z| < 1.96 in {np.mean(np.abs(zz) < 1.96):.1%} of {len(zz)} splits")
+
+
+def shrinkage_outputs(rel, lobo):
+    """Shrinkage of the sample model on real labelled samples, and what it does to species niches (same samples, measured vs predicted)."""
+    lo = pl.read_csv(lobo).drop_nulls(["real", "pred"]).rename({"acc": "sample", "group": "bioproject"})
+    pl.DataFrame(N.shrinkage_by_bin(lo["real"].to_numpy(), lo["pred"].to_numpy(), int(CFG["uncertainty"]["residual_bins"]))).write_csv(
+        snakemake.output["shrinkage_samples"])
+    long = rel.join(lo, on="sample", how="inner")
+    # same samples, weights and support rule for both niches, so any difference is the sample model's error (leave-one-bioproject-out)
+    parts = [N.species_summary(long.select("taxonomy", "w", pl.col(c).alias("temp"), "bioproject"), "", extra=False).select(
+        "taxonomy", "n_samples", "n_bioprojects", *[pl.col(s).alias(f"{s}_{c}") for s in STATS3]) for c in ("real", "pred")]
+    j = parts[0].join(parts[1].drop("n_samples", "n_bioprojects"), on="taxonomy").filter(
+        (pl.col("n_samples") >= MIN_SAMPLES) & (pl.col("n_bioprojects") >= MIN_BP))
+    j.with_columns(*[(pl.col(f"{s}_pred") - pl.col(f"{s}_real")).alias(f"{s}_diff") for s in STATS3]).write_csv(snakemake.output["shrinkage_species"])
+    logger.info("shrinkage, mean predicted - measured niche over " + f"{j.height} species: " + str({s: round(float((j[f'{s}_pred'] - j[f'{s}_real']).mean()), 2) for s in STATS3}))
 
 
 def range_outputs(niche):
@@ -228,6 +246,7 @@ def main():
     long = headline_long(samples, rel)
     reliability_outputs(long)
     z_check_outputs(long, snakemake.input["lobo_best"])
+    shrinkage_outputs(rel, snakemake.input["lobo_best"])
 
 
 main()

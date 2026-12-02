@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import polars as pl
 
-from common.loaders import add_labels
+from common.loaders import add_labels, drop_diverged
 from common.naming import MODEL_LABELS, MODEL_MARKERS, SCORE_COLORS, TARGET_LABELS
 from common.plotting import S, apply_style, fig_height, fig_width, panel_labels, save_figure, tc
 from log_config import configure_logger
@@ -23,7 +23,7 @@ SERIES = [("Train CV", "cv_r2", -0.3), ("Test", "test_r2", -0.1), ("LOGO", "logo
 
 def main():
     theme = apply_style(STYLE)
-    best = add_labels(pl.read_csv(BEST))
+    best = drop_diverged(add_labels(pl.read_csv(BEST)), ["cv_r2", "test_r2", "logo_r2"])
     models = best["model"].unique(maintain_order=True).to_list()
 
     fig, axes = plt.subplots(1, len(TARGETS), figsize=(fig_width(VIS), fig_height(VIS, 3.0)), sharey=True, squeeze=False)

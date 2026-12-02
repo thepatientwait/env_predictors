@@ -110,6 +110,15 @@ def test_residual_grid():
     assert spread[-1] > spread[0]                                   # error grows with the prediction in this synthetic case
 
 
+def test_shrinkage_by_bin():
+    """Predictions pulled halfway to the mean: slope 0.5, cold samples predicted warmer, hot ones colder."""
+    rng = np.random.default_rng(4)
+    real = rng.normal(15, 8, 5000)
+    rows = N.shrinkage_by_bin(real, 15 + 0.5 * (real - 15) + rng.normal(0, 1, 5000))
+    assert abs(rows[-1]["slope_pred_on_real"] - 0.5) < 0.03 and rows[-1]["sd_pred"] < rows[-1]["sd_real"]
+    assert rows[0]["mean_pred"] > rows[0]["mean_real"] and rows[-2]["mean_pred"] < rows[-2]["mean_real"]
+
+
 def test_stats():
     p = np.array([0.001, 0.01, 0.04, 0.5, np.nan])
     q = N.bh_fdr(p)

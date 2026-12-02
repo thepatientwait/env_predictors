@@ -151,7 +151,9 @@ wildcard_constraints:
     ext   = "png|pdf|svg",
 
 
-FIGURES = ["model_selection", "hexbin_top_models", "hexbin_all_models",
+# parked (rules kept, not in the default targets; see docs/publication_figures.md): hexbin_all_models, gridded_experiments, ensemble,
+# ensemble_predictions, feature_ensemble, group_models, tail_models, temporal_trend. Request one by its file name to build it.
+FIGURES = ["model_selection", "hexbin_top_models",
            "label_distributions", "logo_by_factor", "conformal", "validation_ladder", "traits"]
 PUB_TABLES = ["model_performance", "model_ranking", "dataset_summary", "logo_by_factor", "conformal_coverage"]
 EXTERNAL_TABLES = ["ogt_performance", "niche_disagreements", "niche_calibration", "niche_variants", "niche_enrichment"]   # written by their own rules, not publication_tables
@@ -164,10 +166,9 @@ if NICHE_ON and NICHE_FIG_VAR in NICHE_FUND_VARS:
     if CFG_NICHE["range_models"].get("enabled", False):
         FIGURES.append("niche_range_models")
 if GRIDDED_ON:
-    FIGURES.append("gridded_experiments")
     PUB_TABLES.append("gridded_experiments")
 # figures / tables that need predictions for the selected top models (known only after select_models)
-PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "temporal_trend", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal", "ensemble", "ensemble_predictions", "feature_ensemble", "group_models"] + (["tail_models"] if TAIL_TARGETS else [])
+PRED_FIGURES = ["prediction_distributions", "latitude_relationship", "prediction_maps", "error_analysis", "importances", "applicability", "conformal_bins", "distance_conformal"]
 PRED_TABLES = ["prediction_summary", "latitude_stats", "temporal_trend", "gridded_agreement", "applicability_summary"]
 PRED_PATTERN = OUT["predictions"]
 FEATURE_CSV_PATTERN = (FEATURES_ROOT / "{feature_type}" / "{sub_type}.csv").as_posix()
@@ -1728,6 +1729,8 @@ rule niche_validation:
         z_check                = niche_out("z_check.csv"),
         uncertainty_components = niche_out("uncertainty_components.csv"),
         range_coverage         = niche_out("range_coverage.csv"),
+        shrinkage_samples      = niche_out("shrinkage_samples.csv"),
+        shrinkage_species      = niche_out("shrinkage_species.csv"),
     params:
         logfile = "logs/niche_validation/{variable}.log",
         cfg = CFG_NICHE,

@@ -142,6 +142,22 @@ def residual_grid(pred, real, n_bins=6, n_grid=201, min_n=30):
     return edges, grid
 
 
+def shrinkage_by_bin(real, pred, n_bins=6):
+    """Does the sample model pull predictions towards the mean? Rows per equal-count bin of the REAL value, then one 'all' row.
+
+    `pred`/`real` are leave-one-bioproject-out predictions. Binning on the real value shows the shrinkage (cold samples predicted
+    too warm, hot ones too cold); binning on the prediction would hide it. The 'all' row has the SD of both and the slope of pred on
+    real (1 = no shrinkage, < 1 = pulled in).
+    """
+    real, pred = np.asarray(real, dtype=float), np.asarray(pred, dtype=float)
+    b = bin_index(real, quantile_bin_edges(real, n_bins))
+    rows = [{"bin": str(k), "n": int((b == k).sum()), "mean_real": real[b == k].mean(), "mean_pred": pred[b == k].mean(),
+             "sd_real": np.nan, "sd_pred": np.nan, "slope_pred_on_real": np.nan} for k in range(b.max() + 1) if (b == k).any()]
+    rows.append({"bin": "all", "n": len(real), "mean_real": real.mean(), "mean_pred": pred.mean(), "sd_real": real.std(ddof=1),
+                 "sd_pred": pred.std(ddof=1), "slope_pred_on_real": float(np.polyfit(real, pred, 1)[0])})
+    return rows
+
+
 def bootstrap_species(temp, w, bp, noise_bin, grid, n_boot, rng, qs=QS, max_cells=4_000_000):
     """Cluster bootstrap of one species' niche.
 

@@ -28,6 +28,13 @@ def read_predictions(path):
 ID_COLS = ["feature_type", "sub_type", "aggregate", "weight", "target", "model"]
 
 
+def drop_diverged(df, columns, floor=-1.0):
+    """Drop fits with R2 below the floor (or not finite): diverged ridge fits (R2 down to -1e7) otherwise set the axis range and squeeze every real model onto a line."""
+    keep = pl.all_horizontal([pl.col(c).is_finite() & (pl.col(c) >= floor) for c in columns])
+    print(f"drop_diverged: removed {df.height - df.filter(keep).height} of {df.height} rows with R2 < {floor} in {columns}")
+    return df.filter(keep)
+
+
 def add_labels(df, taxonomic_types=("rank_relabund",)):
     """Add display columns `feature_label` and `strategy`."""
     return df.with_columns(

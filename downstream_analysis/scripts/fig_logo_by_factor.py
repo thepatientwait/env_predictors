@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import polars as pl
 
-from common.loaders import add_labels
+from common.loaders import add_labels, drop_diverged
 from common.naming import FACTOR_COLORS, FACTOR_LABELS, TARGET_LABELS
 from common.plotting import THEME, S, apply_style, fig_height, fig_width, panel_labels, save_figure, tc
 from log_config import configure_logger
@@ -29,9 +29,9 @@ def excluded(target):
 
 def main():
     apply_style(STYLE)
-    logo = add_labels(pl.read_csv(LOGO, schema_overrides={"comment": pl.Utf8}))
-    test = add_labels(pl.read_csv(TEST))
-    cv = add_labels(pl.read_csv(CV))
+    logo = drop_diverged(add_labels(pl.read_csv(LOGO, schema_overrides={"comment": pl.Utf8})), ["r2"])
+    test = drop_diverged(add_labels(pl.read_csv(TEST)), ["r2"])
+    cv = drop_diverged(add_labels(pl.read_csv(CV)), ["r2"])
 
     fig, axes = plt.subplots(1, len(TARGETS), figsize=(fig_width(VIS), fig_height(VIS, 3.0)), sharey=True, squeeze=False)
     axes = axes[0]
@@ -40,14 +40,14 @@ def main():
         t = test.filter(pl.col("target") == target).sort("r2", descending=True)
         order = t["feature_label"].to_list()
         for k, factor in enumerate(FACTORS):
-            sub = logo.filter((pl.col("target") == target) & (pl.col("factor") == factor))
+            sub = logo.filter((pl.col("target") == target) & (pl.col("factor") == factor) & pl.col("feature_label").is_in(order))
             used = factor not in excluded(target)
             x = [order.index(l) - 0.35 + width * (k + 0.5) for l in sub["feature_label"]]
             ax.scatter(x, sub["r2"], s=S(18), marker="o", zorder=3,
                        facecolor=tc(FACTOR_COLORS.get(factor, "#888888")) if used else "none",
                        edgecolor=tc(FACTOR_COLORS.get(factor, "#888888")), linewidth=0.9)
         ax.scatter(range(len(order)), t["r2"], marker="_", s=S(260), color=THEME["fg"], linewidth=S(1.4), zorder=4)
-        c = cv.filter(pl.col("target") == target)
+        c = cv.filter((pl.col("target") == target) & pl.col("feature_label").is_in(order))
         ax.scatter([order.index(l) for l in c["feature_label"]], c["r2"], marker="D", s=S(14), color=tc("#999999"),
                    zorder=4)
         ax.axhline(0, color=THEME["muted"], lw=0.5, zorder=1)

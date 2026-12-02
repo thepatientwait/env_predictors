@@ -32,7 +32,7 @@ META = os.path.join(MT, "data", "metadata", "fully_wrangled_metadata.csv")
 LOBO = os.path.join(MT, "metrics", "logo", "predictions", "rank_relabund", "genus~temp~rf~bioproject~logo_predictions.csv")
 OGT = os.path.join(MT, "results", "ogt", "evaluation", "genome_spot_nucleotide~")
 P = lambda n: os.path.join(W, n)       # noqa: E731
-MODULES = "variant_summary variant_agreement model_agreement_phylum threshold_sensitivity reliability reliability_by_n z_check uncertainty_components range_coverage".split()
+MODULES = "variant_summary variant_agreement model_agreement_phylum threshold_sensitivity reliability reliability_by_n z_check uncertainty_components range_coverage shrinkage_samples shrinkage_species".split()
 
 
 def check(*names):
