@@ -95,24 +95,26 @@ model_training:
         extrapolate: {base_mb: 2000, mb: 17.5, base_minutes: 20, minutes: 0.24, over: 1.5}
       cv_grid_search:
         by_feature_type:
-          nucleotide:    {mem_gb: 23, minutes: 20}
+          # gb / en / mlp were never measured and hit the 1 h wall time on 2026-12-02 (qstat exit -29; the request is rounded up to whole hours, so
+          # retries of a 15 min job never got longer): generous guess until the benchmark gives real times
+          nucleotide:    {rf: {mem_gb: 23, minutes: 20}, ridge: {mem_gb: 23, minutes: 20}, gb: {mem_gb: 23, minutes: 240}, en: {mem_gb: 23, minutes: 240}, mlp: {mem_gb: 23, minutes: 240}}
           genome_spot:   {mem_gb: 23, minutes: 25}
           eggnog:        {mem_gb: 31, minutes: 275}
           kegg:          {mem_gb: 38, minutes: 470}
-          rank_relabund: {mem_gb: 23, minutes: 5}
+          rank_relabund: {rf: {mem_gb: 23, minutes: 5}, ridge: {mem_gb: 23, minutes: 5}, gb: {mem_gb: 23, minutes: 240}, en: {mem_gb: 23, minutes: 240}, mlp: {mem_gb: 23, minutes: 240}}
           default:       {mem_gb: 38, minutes: 470}
       logo:
         by_feature_type:
-          nucleotide:    {rf: {mem_gb: 7,  minutes: 4},   ridge: {mem_gb: 7,  minutes: 1}}
+          nucleotide:    {rf: {mem_gb: 7,  minutes: 4},   ridge: {mem_gb: 7,  minutes: 1},  mlp: {mem_gb: 10, minutes: 240}}   # mlp: unmeasured, hit 1 h on 2026-12-02
           genome_spot:   {rf: {mem_gb: 7,  minutes: 6},   ridge: {mem_gb: 8,  minutes: 2}}
           eggnog:        {rf: {mem_gb: 12, minutes: 150}, ridge: {mem_gb: 21, minutes: 8}}
           kegg:          {rf: {mem_gb: 20, minutes: 575}, ridge: {mem_gb: 29, minutes: 11}}
-          rank_relabund: {rf: {mem_gb: 10, minutes: 2},   ridge: {mem_gb: 8,  minutes: 2}}
+          rank_relabund: {rf: {mem_gb: 10, minutes: 2},   ridge: {mem_gb: 8,  minutes: 2},  mlp: {mem_gb: 10, minutes: 240}}
           default:       {rf: {mem_gb: 20, minutes: 575}}
     gridded:
       threads: 8
       mem_mb: 6000                   # measured peak 3.2 GB, 1 min
-      runtime: "1h"
+      runtime: "6h"                  # gb on eggnog hit 2 h at 1 GB on 2026-12-02 (runtime x attempt)
       retries: 3
     ogt:
       threads: 8
