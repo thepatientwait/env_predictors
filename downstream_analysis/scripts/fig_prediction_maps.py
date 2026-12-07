@@ -8,7 +8,7 @@ import polars as pl
 from common.loaders import load_top_predictions
 from common.maps import draw_basemap, project
 from common.naming import TARGET_LABELS, TARGET_UNITS, feature_label
-from common.plotting import THEME, S, apply_style, fig_height, fig_width, panel_labels, save_figure
+from common.plotting import THEME, S, apply_style, fig_height, fig_width, panel_labels, save_figure, seq_cmap
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -34,10 +34,10 @@ def main():
         pred = t.filter(pl.col("real_or_pred") == "pred").sort("value")
         real = t.filter(pl.col("real_or_pred") == "real")
         x, y = project(pred["longitude"], pred["latitude"])
-        sc = ax.scatter(x, y, c=pred["value"], s=3, cmap="viridis", vmin=lo, vmax=hi, linewidths=0,
+        sc = ax.scatter(x, y, c=pred["value"], s=3, cmap=seq_cmap(), vmin=lo, vmax=hi, linewidths=0,
                         alpha=0.7, zorder=3, rasterized=True)
         xr, yr = project(real["longitude"], real["latitude"])
-        ax.scatter(xr, yr, c=real["value"], s=9, cmap="viridis", vmin=lo, vmax=hi, edgecolors=THEME["fg"],
+        ax.scatter(xr, yr, c=real["value"], s=9, cmap=seq_cmap(), vmin=lo, vmax=hi, edgecolors=THEME["fg"],
                    linewidths=0.4, zorder=4, rasterized=True)
         cbar = fig.colorbar(sc, ax=ax, orientation="horizontal", fraction=0.045, pad=0.02, aspect=50)
         unit = TARGET_UNITS.get(target, "")

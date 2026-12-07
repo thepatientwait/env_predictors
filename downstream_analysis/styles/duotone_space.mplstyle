@@ -23,6 +23,7 @@ axes.labelcolor: bebeef
 axes.edgecolor: bebeef
 axes.facecolor: 1d1d24
 axes.grid: True
+axes.axisbelow: True
 grid.color: 5b5b7b
 
 # ticks

@@ -17,7 +17,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 from common.naming import TARGET_LABELS, feature_label
-from common.plotting import THEME, S, apply_style, fig_height, fig_width, panel_labels, save_figure, tc
+from common.plotting import THEME, S, apply_style, background_cmap, fig_height, fig_width, panel_labels, save_figure, tc
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -49,7 +49,7 @@ def main():
     apply_style(STYLE)
     top = pl.read_csv(snakemake.input["top_models"])
     n = len(TARGETS)
-    fig, axes = plt.subplots(n, 4, figsize=(fig_width(VIS), fig_height(VIS, 2.9 * n + 1.0)), squeeze=False,
+    fig, axes = plt.subplots(n, 4, figsize=(fig_width(VIS), fig_height(VIS, 1.3 * n + 0.6)), squeeze=False,
                              gridspec_kw={"width_ratios": [1.1, 1, 1, 0.95]}, constrained_layout=True)
     for i, target in enumerate(TARGETS):
         d = pl.read_csv(snakemake.input["scores"][i])
@@ -68,7 +68,7 @@ def main():
         ax = axes[i, 0]
         lim = [np.percentile(d["pc1"], [1, 99]), np.percentile(d["pc2"], [1, 99])]
         ax.hexbin(unl["pc1"], unl["pc2"], gridsize=40, extent=(*lim[0], *lim[1]), bins="log", mincnt=1, linewidths=0,
-                  cmap="Greys" if THEME["name"] == "print" else "Blues", alpha=0.85)
+                  cmap=background_cmap(), alpha=0.85)
         vlo, vhi = np.percentile(lab["label"], [2, 98])
         sc = ax.scatter(lab["pc1"], lab["pc2"], c=lab["label"], cmap="viridis", vmin=vlo, vmax=vhi, s=S(4), linewidths=0,
                         alpha=0.9, rasterized=True)
@@ -91,7 +91,7 @@ def main():
         ax.set_ylim(0, float(np.percentile(pts["err"], 99.5)))
         distance_axis(ax, None, log)
         ax.set_xlabel("Relative kNN distance")
-        ax.set_ylabel("|error| (leave-one-bioproject-out)")
+        ax.set_ylabel("|error| (LOBO)")
         panel_title(ax, 1, f"Spearman $\\rho$ = {rho:.2f}")
 
         # C: distance distributions as shares per bin

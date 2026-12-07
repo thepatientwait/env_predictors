@@ -671,7 +671,6 @@ rule fig_validation_ladder:
         cv        = OUT["cv_metrics_csv"],
         test      = OUT["test_metrics_csv"],
         logo      = OUT["logo_metrics_csv"],
-        baselines = OUT["baselines_csv"],
     output:
         fig_out("validation_ladder")
     params:

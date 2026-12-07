@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 
 from common.naming import DOMAIN_COLORS, DOMAIN_NAMES, DOMAIN_ORDER, TARGET_LABELS, TARGET_UNITS
-from common.plotting import THEME, S, apply_style, fig_height, fig_width, panel_labels, save_figure, tc
+from common.plotting import THEME, S, apply_style, fig_height, fig_width, panel_labels, save_figure
 from log_config import configure_logger
 
 logger = configure_logger(os.path.splitext(os.path.basename(__file__))[0])
@@ -35,7 +35,7 @@ def main():
             ax = axes[i, j]
             sub = labelled if partition is None else labelled.filter(pl.col(f"label~{target}_partition") == partition)
             data = [sub.filter(pl.col("domain") == d)[f"label~{target}"].to_numpy() for d in DOMAIN_ORDER]
-            ax.hist(data, bins=bins, stacked=True, color=[tc(DOMAIN_COLORS[d]) for d in DOMAIN_ORDER],
+            ax.hist(data, bins=bins, stacked=True, color=[DOMAIN_COLORS[d] for d in DOMAIN_ORDER],
                     label=DOMAIN_ORDER, edgecolor=THEME["bg"], linewidth=0.3)
             ax.text(0.97, 0.95, f"$n$ = {sub.height}", transform=ax.transAxes, ha="right", va="top")
             if j == 0:

@@ -2,6 +2,9 @@
 
 One entry per working block. Include commit hashes. Older detail: `git log`; method detail: `docs/analysis_steps.md`.
 
+## 2026-12-04
+- Updated the downstream duotone density map to the model-training `inferno_r` subset (0.2-0.8). Verified all 154 colors against CMasher and regenerated the OIST `hexbin_top_models`, `niche`, and `niche_uncertainty` images; restored `viridis` for the applicability feature space and refreshed that slide image. Changed the validation ladder to dots, removed horizontal lines, shortened the x tick labels to prevent clipping, and corrected the taxonomy legend to cover all five ranks. Refreshed label distributions with direct domain colors (blue Marine, green Ambiguous, brown Terrestrial).
+
 ## 2026-11-09
 - `sample_wise_features` genome_spot OOM (log `2026-11-09T111419`, 58 / 117 / 233 GB all killed) traced to polars: ~1.9 MB per row to read the 8,610-column CSV (10.7 GB at 5,000 rows, 20 GB at 10,000; threads irrelevant), ~600 GB for 306k rows. New rule `species_parquet` (`scripts/species_batches_to_parquet.py`, `batch_csv_to_parquet` / `union_columns` in `species_tables.py`) writes `species_v2/parquet/<type>/batch_N.parquet`; `scan_species_wise_features` reads a directory as Parquet; `FULL_SPECIES_FEATURE_MAP` v2 points to it; `sample_wise_resources` reads columns / size from a Parquet directory and uses `expected_columns` / `expected_gb` while the table is not built (before it fell back to the 4 GB minimum). Tested: unit tests, conversion of real batches is value-identical to the CSV (3 GB peak), filter step flat ~13 GB, aggregation 27 GB for 10k genomes, dry run plans `species_parquet` -> `sample_wise_features` (58 GB, 187 min). Not yet run for real.
 

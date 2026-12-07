@@ -8,7 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import ListedColormap, LogNorm
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, LogNorm
 
 # fontTools (used for PDF/SVG font subsetting) logs thousands of INFO lines
 for _name in ("fontTools", "matplotlib"):
@@ -23,10 +23,10 @@ THEMES = {
         scale=1.0, fg="black", bg="white", muted="0.6", cmap="inferno_r", land="#e6e6e6",
         land_edge="#9a9a9a", ref_line="#7272a1", fit_line="#c0392b", remap={}),
     "duotone": dict(
-        scale=1.7, fg="#bebeef", bg="#1d1d24", muted="#5b5b7b", cmap="inferno", land="#2c2c3a",
+        scale=1.7, fg="#bebeef", bg="#1d1d24", muted="#5b5b7b", cmap="inferno_r", land="#2c2c3a",
         land_edge="#5b5b7b", ref_line="#8686cb", fit_line="#fe7734",
-        remap={"#0072B2": "#5aa9e6", "#E69F00": "#f5c04a", "#009E73": "#3ddc97", "#CC79A7": "#e8a0c8",
-               "#D55E00": "#ff8c42", "#8c564b": "#d9a066", "#56B4E9": "#8fd0ff", "#000000": "#bebeef"}),
+        remap={"#0072B2": "#8686cb", "#E69F00": "#fe7734", "#009E73": "#bebeef", "#CC79A7": "#c8639f",
+               "#D55E00": "#e0402a", "#8c564b": "#7272a1", "#56B4E9": "#a9a9e0", "#000000": "#bebeef"}),
 }
 THEME = dict(THEMES["print"], name="print")
 
@@ -90,7 +90,27 @@ def save_figure(fig, outputs, dpi=300):
 
 
 def density_cmap():
-    return ListedColormap(plt.get_cmap(THEME["cmap"])(np.linspace(0.2, 1.0, 256)))
+    """Use the same truncated inferno_r palette as the model-training density plots."""
+    cmap = plt.get_cmap(THEME["cmap"])
+    if THEME["name"] == "duotone":
+        start = int(np.floor(0.2 * cmap.N))
+        stop = int(np.ceil(0.8 * cmap.N))
+        return ListedColormap(cmap(np.arange(start, stop)))
+    return ListedColormap(cmap(np.linspace(0.2, 1.0, 256)))
+
+
+def seq_cmap():
+    """Sequential map for a measured value: viridis in print, violet through lavender to orange in duotone."""
+    if THEME["name"] == "duotone":
+        return LinearSegmentedColormap.from_list("duotone_seq", ["#8686cb", "#bebeef", "#fe7734"])
+    return plt.get_cmap("viridis")
+
+
+def background_cmap():
+    """Light-to-dark density for the unlabelled background: greys in print, dim violet in duotone."""
+    if THEME["name"] == "duotone":
+        return LinearSegmentedColormap.from_list("duotone_bg", ["#2c2c3a", "#8686cb"])
+    return plt.get_cmap("Greys")
 
 
 def hexbin_panel(ax, real, pred, units, gridsize=40, cmap=None):
